@@ -9,7 +9,7 @@ public class TraceTextTests
 {
     private static string Text(AgentTrace trace) => TraceText.Trace(trace.View(), AgentTrace.Context);
     private static string[] Lines(string text) => text.Split('\n');
-    private static string[] Steps(string text) => [.. Lines(text).SkipWhile(l => l != "Steps").Skip(1).TakeWhile(l => l.StartsWith(' ') && !l.TrimStart().StartsWith('…'))];
+    private static string[] Steps(string text) => [.. Lines(text).SkipWhile(l => l != "Steps").Skip(1).TakeWhile(l => l.StartsWith(' ') && !l.Contains("not shown"))];
 
     [Fact]
     public void A_failure_starts_with_the_answer()
@@ -414,8 +414,9 @@ public class TraceTextTests
         var deepSteps = Steps(deepText);
         Assert.Equal(TraceText.MaxStepLines, deepSteps.Length);
         Assert.Contains("level 0,", deepSteps[0]);
+        Assert.Equal("  …", deepSteps[TraceText.MaxStepLines / 2]);
         Assert.Contains("level 1999,", deepSteps[^1]);
-        Assert.Contains("… 1,880 more steps are not shown.", deepText);
+        Assert.Contains("… 1,881 more steps are not shown.", deepText);
     }
 
     [Fact]

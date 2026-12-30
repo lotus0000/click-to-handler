@@ -384,12 +384,13 @@ internal static partial class TraceText
             return dropped;
         }
 
-        // More lines have to stay than fit: keep the first half and the last half of them and count the rest as not shown.
+        // More lines have to stay than fit: the first and the last of them, with a mark between the two parts.
         var head = MaxStepLines / 2;
-        var tailStart = kept - (MaxStepLines - head);
+        var tailStart = kept - (MaxStepLines - head - 1);
         var seenKept = 0;
         foreach (var line in lines)
         {
+            if (line.Keep && seenKept == head) text.Add("  …");
             if (line.Keep && (seenKept < head || seenKept >= tailStart)) text.Add(Indent(line));
             else dropped += line.Steps;
             if (line.Keep) seenKept++;
