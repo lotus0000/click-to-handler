@@ -24,6 +24,7 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
 {
     private static readonly Guid Sha256 = new("8829d00f-11b8-4213-878b-770e8597ac16");
     private static readonly Guid Sha1 = new("ff1816ec-aa5e-4d10-87f7-6f4963833460");
+    private static readonly StringComparison PathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
     private readonly Dictionary<string, (DateTime WrittenAt, Loaded? Value)> _cache = new();
     private readonly Lock _lock = new();
     private readonly string[] _roots = roots.Select(r => RealPath(r).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar).ToArray();
@@ -42,7 +43,7 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
         string real;
         try { real = RealPath(path); }
         catch (Exception) { return false; }
-        return _roots.Any(root => real.StartsWith(root, StringComparison.Ordinal));
+        return _roots.Any(root => real.StartsWith(root, PathComparison));
     }
 
     /// <summary>
@@ -106,7 +107,7 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
             return SourceLocation.Refused("The source file changed after the build, so line numbers may be wrong. Rebuild to refresh.");
 
         var executable = points.Select(p => p.StartLine).Distinct().Order().ToList();
-        var relative = Path.GetRelativePath(_roots.First(r => RealPath(file).StartsWith(r, StringComparison.Ordinal)), RealPath(file)).Replace('\\', '/');
+        var relative = Path.GetRelativePath(_roots.First(r => RealPath(file).StartsWith(r, PathComparison)), RealPath(file)).Replace('\\', '/');
         var declaration = Enclosing(bytes, points);
         return declaration is { } d
             ? new SourceLocation(true, null, file, relative, d.Start, d.End, d.Start, executable, d.Kind, stateMachine, "pdb + roslyn")

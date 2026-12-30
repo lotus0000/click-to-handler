@@ -17,7 +17,10 @@ public sealed class EditorTests : IDisposable
     {
         Directory.CreateDirectory(_root);
         _argsFile = Path.Combine(_root, "editor-args.txt");
-        _recorder = Script("editor.sh", $"#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '{_argsFile}'\n");
+        _recorder = OperatingSystem.IsWindows()
+            ? Script("editor.cmd",
+                $"@echo off\r\nsetlocal DisableDelayedExpansion\r\ntype nul > \"{_argsFile}\"\r\n:loop\r\nif \"%~1\"==\"\" goto :eof\r\n>> \"{_argsFile}\" echo(%~1\r\nshift\r\ngoto :loop\r\n")
+            : Script("editor.sh", $"#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '{_argsFile}'\n");
         // The source file name contains shell syntax; it must reach the editor as one argument and run nothing.
         _fixture = FixtureAssembly.Build(Path.Combine(_root, "app"), FixtureAssembly.FixtureText, fileName: "Evil$(touch PWNED);x.cs");
     }
@@ -31,7 +34,7 @@ public sealed class EditorTests : IDisposable
     {
         var path = Path.Combine(_root, name);
         File.WriteAllText(path, body);
-        // The stand-in editors are POSIX shell scripts; these tests run on Linux and macOS only.
+        // On POSIX, mark the stand-in shell script executable; on Windows, .cmd files run directly.
         if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         return path;
     }
@@ -166,7 +169,9 @@ public sealed class EditorTests : IDisposable
     [Fact]
     public async Task A_hanging_editor_times_out()
     {
-        var hanging = Script("hang.sh", "#!/bin/sh\nsleep 30\n");
+        var hanging = OperatingSystem.IsWindows()
+            ? Script("hang.cmd", "@echo off\r\nping -n 31 127.0.0.1 > nul\r\n")
+            : Script("hang.sh", "#!/bin/sh\nsleep 30\n");
         await using var host = await StartAsync(editor: hanging, "--CodeAtlas:Editor:TimeoutSeconds=1");
         var clock = System.Diagnostics.Stopwatch.StartNew();
 

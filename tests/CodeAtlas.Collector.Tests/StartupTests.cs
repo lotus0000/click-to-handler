@@ -20,12 +20,13 @@ public class StartupTests
     [Fact]
     public async Task Answers_info_on_loopback()
     {
-        await using var host = await CollectorHost.StartAsync("--source-root=/tmp");
+        var tempRoot = Path.GetFullPath(Path.GetTempPath());
+        await using var host = await CollectorHost.StartAsync($"--source-root={tempRoot}");
 
         var info = await host.Client.GetFromJsonAsync<JsonElement>("api/info");
 
         Assert.Equal("0.1.0", info.GetProperty("version").GetString());
-        Assert.Equal(["/tmp"], info.GetProperty("sourceRoots").EnumerateArray().Select(e => e.GetString()));
+        Assert.Equal([tempRoot], info.GetProperty("sourceRoots").EnumerateArray().Select(e => e.GetString()));
     }
 
     [Fact]

@@ -281,4 +281,17 @@ public sealed class SourceMapTests : IDisposable
         Assert.True(result.GetProperty("location").GetProperty("found").GetBoolean());
         Assert.Equal(File.ReadAllText(_fixture.SourcePath), result.GetProperty("text").GetString());
     }
+
+    [Fact]
+    public void Source_root_matching_ignores_case_on_windows()
+    {
+        Assert.SkipUnless(OperatingSystem.IsWindows(), "Case-insensitive source roots apply on Windows only.");
+        var flippedRoot = new string(_root.Select(c => char.IsLower(c) ? char.ToUpperInvariant(c) : char.ToLowerInvariant(c)).ToArray());
+        using var caseFlippedMap = new PdbSourceMap([flippedRoot]);
+
+        var location = caseFlippedMap.Resolve(_fixture.DllPath, _fixture.Mvid, _fixture.Token("Fixture.Orders", "Count", "Int32"));
+
+        Assert.True(location.Found, location.Reason);
+        Assert.Equal("app/Fixture.cs", location.RelativePath);
+    }
 }

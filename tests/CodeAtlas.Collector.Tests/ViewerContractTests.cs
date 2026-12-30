@@ -76,10 +76,39 @@ public sealed class ViewerContractTests : IDisposable
     // Per-run values (temp folder, freshly compiled MVID, test-host path) become fixed placeholders; output is indented.
     private string Normalize(string json, string mvid)
     {
-        var fixedText = json.Replace(_root, "/repo").Replace(mvid, Mvid)
+        var fixedText = json
+            .Replace(JsonEncodedText.Encode(_root).ToString(), "/repo")
+            .Replace(_root, "/repo")
+            .Replace(mvid, Mvid)
             .Replace(JsonEncodedText.Encode(Environment.ProcessPath!).ToString(), "/usr/bin/editor");
-        var options = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
-        return JsonNode.Parse(fixedText)!.ToJsonString(options) + "\n";
+        var node = JsonNode.Parse(fixedText)!;
+        NormalizeRepoPaths(node);
+        var options = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, NewLine = "\n" };
+        return node.ToJsonString(options) + "\n";
+    }
+
+    private static void NormalizeRepoPaths(JsonNode? node)
+    {
+        if (node is JsonObject obj)
+        {
+            foreach (var key in obj.Select(kv => kv.Key).ToList())
+            {
+                if (obj[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.StartsWith("/repo\\", StringComparison.Ordinal))
+                    obj[key] = s.Replace('\\', '/');
+                else
+                    NormalizeRepoPaths(obj[key]);
+            }
+        }
+        else if (node is JsonArray arr)
+        {
+            for (var i = 0; i < arr.Count; i++)
+            {
+                if (arr[i] is JsonValue v && v.TryGetValue<string>(out var s) && s.StartsWith("/repo\\", StringComparison.Ordinal))
+                    arr[i] = s.Replace('\\', '/');
+                else
+                    NormalizeRepoPaths(arr[i]);
+            }
+        }
     }
 
     /// <summary>Three traces a minute apart: success (oldest), failure, heuristic (newest).</summary>
