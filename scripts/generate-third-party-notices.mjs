@@ -7,6 +7,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { inflateRawSync } from 'node:zlib'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const viewerDir = join(root, 'src', 'viewer')
@@ -21,7 +22,7 @@ function readRepoVersion() {
 }
 
 function extractNodeModuleDir(id) {
-  const clean = id.split('?')[0].replace(/^\0/, '')
+  const clean = id.split('?')[0].replace(/^\0/, '').replace(/\\/g, '/')
   const marker = '/node_modules/'
   const idx = clean.lastIndexOf(marker)
   if (idx === -1) return null
@@ -139,12 +140,45 @@ function readNpmLicenseText(dir, pkgName, licenseExpr, author) {
   throw new Error(`No license file found for bundled npm package ${pkgName} (${licenseExpr}) in ${dir}`)
 }
 
+function readZipEntryUtf8(zipPath, entryName) {
+  const buf = readFileSync(zipPath)
+  // Locate End of Central Directory record (signature 0x06054b50).
+  let eocd = -1
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocd = i
+      break
+    }
+  }
+  if (eocd < 0) throw new Error(`Invalid zip archive: ${zipPath}`)
+  const totalEntries = buf.readUInt16LE(eocd + 10)
+  let offset = buf.readUInt32LE(eocd + 16)
+  for (let i = 0; i < totalEntries; i++) {
+    if (buf.readUInt32LE(offset) !== 0x02014b50) break
+    const method = buf.readUInt16LE(offset + 10)
+    const compSize = buf.readUInt32LE(offset + 20)
+    const nameLen = buf.readUInt16LE(offset + 28)
+    const extraLen = buf.readUInt16LE(offset + 30)
+    const commentLen = buf.readUInt16LE(offset + 32)
+    const localHeaderOffset = buf.readUInt32LE(offset + 42)
+    const name = buf.subarray(offset + 46, offset + 46 + nameLen).toString('utf8')
+    if (name === entryName) {
+      const localNameLen = buf.readUInt16LE(localHeaderOffset + 26)
+      const localExtraLen = buf.readUInt16LE(localHeaderOffset + 28)
+      const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen
+      const slice = buf.subarray(dataStart, dataStart + compSize)
+      const data = method === 0 ? slice : method === 8 ? inflateRawSync(slice) : (() => { throw new Error(`Unsupported zip method ${method}`) })()
+      return data.toString('utf8')
+    }
+    offset += 46 + nameLen + extraLen + commentLen
+  }
+  throw new Error(`Entry "${entryName}" not found in ${zipPath}`)
+}
+
 function readDepsJson(version) {
   const nupkg = join(root, 'artifacts', 'nuget', `ClickToHandler.${version}.nupkg`)
   if (existsSync(nupkg)) {
-    const raw = execFileSync('unzip', ['-p', nupkg, 'tools/net10.0/any/ClickToHandler.Collector.deps.json'], {
-      encoding: 'utf8',
-    })
+    const raw = readZipEntryUtf8(nupkg, 'tools/net10.0/any/ClickToHandler.Collector.deps.json')
     return JSON.parse(raw)
   }
   const depsPath = join(root, 'src', 'ClickToHandler.Collector', 'bin', 'Release', 'net10.0', 'ClickToHandler.Collector.deps.json')
@@ -319,7 +353,7 @@ async function main() {
   // Also check that the packed tool .nupkg contains THIRD-PARTY-NOTICES.txt when present.
   const nupkg = join(root, 'artifacts', 'nuget', `ClickToHandler.${version}.nupkg`)
   if (existsSync(nupkg)) {
-    const packed = execFileSync('unzip', ['-p', nupkg, 'THIRD-PARTY-NOTICES.txt'], { encoding: 'utf8' })
+    const packed = readZipEntryUtf8(nupkg, 'THIRD-PARTY-NOTICES.txt')
     if (packed !== existing) {
       console.error('FAIL  THIRD-PARTY-NOTICES.txt inside ClickToHandler nupkg does not match source file')
       process.exit(1)

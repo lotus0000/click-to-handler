@@ -9,37 +9,16 @@ permissions: {}
 
 jobs:
   test:
-    name: Test
-    runs-on: ubuntu-latest
+    name: CI (Linux and Windows)
+    uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-
-      - name: Install Playwright Chromium
-        working-directory: tests/e2e
-        run: |
-          npm ci --silent
-          npx playwright install --with-deps chromium
-
-      - name: Run full test suite
-        run: scripts/test-all.sh
 
   pack:
     name: Verify version and pack
     needs: test
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -49,7 +28,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
-          dotnet-version: '10.0.x'
+          global-json-file: global.json
 
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -75,6 +54,7 @@ jobs:
     name: Publish to NuGet
     needs: pack
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       id-token: write
     steps:
@@ -121,6 +101,7 @@ jobs:
     name: Publish to npm
     needs: pack
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       id-token: write
     steps:
@@ -156,7 +137,7 @@ jobs:
         if: ${{ vars.NPM_TRUSTED == 'true' }}
         run: |
           for file in artifacts/npm/*.tgz; do
-            npm publish "$file"
+            npm publish "./$file"
           done
 
   github-release:
@@ -166,6 +147,7 @@ jobs:
       - publish-nuget
       - publish-npm
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: write
     steps:

@@ -32,10 +32,11 @@ if [ "${CLICK_TO_HANDLER_SKIP_PACK:-0}" != "1" ]; then
 fi
 version="$("$root/scripts/check-version.sh" --print)"
 
-# Ensure tests/e2e has Playwright installed so we reuse its @playwright/test & chrome-headless-shell.
+# Ensure tests/e2e has Playwright and chrome-headless-shell installed so we reuse them.
 if [ ! -d "$root/tests/e2e/node_modules/@playwright/test" ]; then
   (cd "$root/tests/e2e" && npm ci --silent)
 fi
+(cd "$root/tests/e2e" && npx playwright install chromium-headless-shell > /dev/null)
 
 export NUGET_PACKAGES="$work/nuget-cache"
 dotnet tool install ClickToHandler --version "$version" --tool-path "$work/tool" --add-source "$root/artifacts/nuget" > /dev/null
