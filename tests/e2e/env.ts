@@ -8,5 +8,5 @@ export const urls = {
   app: `http://127.0.0.1:${ports.web}/`,
   controller: `http://127.0.0.1:${ports.controller}/`,
 }
-export const connectionString = `Host=127.0.0.1;Port=${ports.db};Database=codeatlas_e2e;Username=codeatlas;Password=codeatlas-e2e`
+export const connectionString = `Host=127.0.0.1;Port=${ports.db};Database=click_to_handler_e2e;Username=click_to_handler;Password=click-to-handler-e2e`
 export const recorderFile = `${repo}/tests/e2e/.recorder/editor-args.txt`

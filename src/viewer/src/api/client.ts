@@ -62,7 +62,7 @@ export async function openInEditor(code: CodeRef): Promise<OpenResult> {
     )
     const response = await fetch(apiUrl('api/open'), {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'X-CodeAtlas-Token': await session },
+      headers: { 'content-type': 'application/json', 'X-Click-To-Handler-Token': await session },
       body: JSON.stringify({ assembly: code.assembly, mvid: code.mvid, token: code.token }),
     })
     // A restarted collector has a new token: fetch it and try once more.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs the codeatlas tool from the local feed into a temp folder, starts it, and checks it answers on loopback only.
+# Installs the click-to-handler tool from the local feed into a temp folder, starts it, and checks it answers on loopback only.
 set -euo pipefail
 native_path() {
   if command -v cygpath > /dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
@@ -20,22 +20,22 @@ if [ -z "${DOTNET_ROOT:-}" ]; then
   dotnet_dir="$(dirname "$(readlink -f "$(command -v dotnet)")")"
   export DOTNET_ROOT="$(native_path "$dotnet_dir")"
 fi
-dotnet tool install CodeAtlas.Collector --version 0.1.0 --tool-path "$work/tool" --add-source "$root/artifacts/nuget" > /dev/null
+dotnet tool install ClickToHandler --version 0.2.0 --tool-path "$work/tool" --add-source "$root/artifacts/nuget" > /dev/null
 
 free_port() {
   node -e 'import("node:net").then((n) => { const s = n.createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); }); })'
 }
 
 port=$(free_port)
-"$work/tool/codeatlas" --urls "http://127.0.0.1:$port" --source-root "$root" > "$work/run.log" 2>&1 &
+"$work/tool/click-to-handler" --urls "http://127.0.0.1:$port" --source-root "$root" > "$work/run.log" 2>&1 &
 pid=$!
 for _ in $(seq 1 50); do curl -sf "http://127.0.0.1:$port/api/info" > "$work/info.json" && break; sleep 0.2; done
 
 failed=0
 check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; failed=1; fi; }
-check "tool answers api/info"                  'grep -q "\"version\":\"0.1.0\"" "$work/info.json"'
-set +e; "$work/tool/codeatlas" --urls "http://0.0.0.0:$port" > "$work/refuse.log" 2>&1; refused=$?; set -e
-check "tool refuses a non-loopback address with exit code 2"  '[ "$refused" = 2 ] && grep -q "^codeatlas: .*loopback" "$work/refuse.log"'
+check "tool answers api/info"                  'grep -q "\"version\":\"0.2.0\"" "$work/info.json"'
+set +e; "$work/tool/click-to-handler" --urls "http://0.0.0.0:$port" > "$work/refuse.log" 2>&1; refused=$?; set -e
+check "tool refuses a non-loopback address with exit code 2"  '[ "$refused" = 2 ] && grep -q "^click-to-handler: .*loopback" "$work/refuse.log"'
 check "the refusal is a message, not a crash"                 '! grep -q "Unhandled exception" "$work/refuse.log"'
 curl -sf "http://127.0.0.1:$port/" > "$work/index.html" || true
 asset=$(grep -o 'assets/[^"]*\.js' "$work/index.html" | head -1 || true)
@@ -43,7 +43,7 @@ check "tool serves the built viewer"            'grep -q "<div id=\"root\">" "$w
 check "viewer assets load relative to the page" '[ -n "$asset" ] && curl -sf "http://127.0.0.1:$port/$asset" > /dev/null'
 
 port2=$(free_port)
-"$work/tool/codeatlas" --urls "http://127.0.0.1:$port2" --public-url "http://127.0.0.1:$port2/absproxy/$port2/" > "$work/run2.log" 2>&1 &
+"$work/tool/click-to-handler" --urls "http://127.0.0.1:$port2" --public-url "http://127.0.0.1:$port2/absproxy/$port2/" > "$work/run2.log" 2>&1 &
 pid2=$!
 for _ in $(seq 1 50); do curl -sf "http://127.0.0.1:$port2/absproxy/$port2/api/info" > /dev/null && break; sleep 0.2; done
 check "viewer works under a path base" \

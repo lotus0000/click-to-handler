@@ -32,7 +32,7 @@ describe('API client', () => {
 
     const open = calls.find(c => c.url.endsWith('api/open'))!
     expect(open.init?.method).toBe('POST')
-    expect(new Headers(open.init?.headers).get('X-CodeAtlas-Token')).toBe('abc')
+    expect(new Headers(open.init?.headers).get('X-Click-To-Handler-Token')).toBe('abc')
     expect(new Headers(open.init?.headers).get('content-type')).toBe('application/json')
     expect(JSON.parse(String(open.init?.body))).toEqual({ assembly: handler.code!.assembly, mvid: handler.code!.mvid, token: handler.code!.token })
     expect(result.line).toBe(13)
@@ -45,7 +45,7 @@ describe('API client', () => {
       'api/session': () => Response.json({ token: `t${++sessions}` }),
       'api/open': (init?: RequestInit) => {
         opens++
-        return new Headers(init?.headers).get('X-CodeAtlas-Token') === 't2'
+        return new Headers(init?.headers).get('X-Click-To-Handler-Token') === 't2'
           ? Response.json({ message: 'ok', file: 'f', line: 1 })
           : Response.json({ detail: 'Missing or wrong session token.' }, { status: 401 })
       },

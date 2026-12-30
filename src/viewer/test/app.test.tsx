@@ -15,8 +15,8 @@ describe('app', () => {
 
     await waitFor(() => expect(within(activity()).getByText(`${summaries.length} traces`)).toBeInTheDocument())
     await waitFor(() => expect(within(header()).getByText('Refresh')).toBeInTheDocument())
-    expect(screen.getByText('CodeAtlas Live')).toBeInTheDocument()
-    expect(await screen.findByText('v0.1.0')).toBeInTheDocument()
+    expect(screen.getByText('click-to-handler')).toBeInTheDocument()
+    expect(await screen.findByText('v0.2.0')).toBeInTheDocument()
     expect(row('Refresh')).toHaveAttribute('aria-current', 'true')
   })
 
@@ -99,6 +99,17 @@ describe('app', () => {
     render(<App live={new FakeLive()} />)
 
     expect(await screen.findByText(/no longer in the collector/)).toBeInTheDocument()
+  })
+
+  it('shows the server detail message when loading a trace fails', async () => {
+    const detail = 'This trace is nested more than 2,000 levels deep and cannot be shown.'
+    stubCollector({
+      [`api/traces/${heuristic.summary.traceId}`]: () =>
+        Response.json({ detail }, { status: 500, headers: { 'content-type': 'application/problem+json' } }),
+    })
+    render(<App live={new FakeLive()} />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail)
   })
 
   it('filters the list', async () => {

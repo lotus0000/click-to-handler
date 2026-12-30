@@ -1,5 +1,5 @@
 import type { NodeView } from '@/api/types'
-import { offsetMs } from './time'
+import { compareNanos, offsetMs } from './time'
 
 export interface Row {
   node: NodeView
@@ -11,34 +11,56 @@ export interface Row {
   slow: boolean
 }
 
-/** Pre-order, iterative: deep chains (up to 2,000 spans) must not cost O(n · depth). */
-function walk(nodes: NodeView[]): NodeView[] {
-  const out: NodeView[] = []
-  const stack = [...nodes].reverse()
-  while (stack.length > 0) {
-    const node = stack.pop()!
-    out.push(node)
-    for (let i = node.children.length - 1; i >= 0; i--) stack.push(node.children[i])
-  }
-  return out
+export interface TreeIndex {
+  byId: Map<string, NodeView>
+  parentById: Map<string, NodeView>
 }
 
-export function traceOrigin(roots: NodeView[]): bigint {
-  let origin: bigint | undefined
-  for (const node of walk(roots)) {
-    const start = BigInt(node.span.startUnixNano)
-    if (origin === undefined || start < origin) origin = start
+const byStart = (a: NodeView, b: NodeView) => compareNanos(a.span.startUnixNano, b.span.startUnixNano)
+
+function sortedByStart(nodes: NodeView[]): NodeView[] {
+  if (nodes.length <= 1) return nodes
+  for (let i = 1; i < nodes.length; i++) {
+    if (compareNanos(nodes[i - 1].span.startUnixNano, nodes[i].span.startUnixNano) > 0) {
+      return [...nodes].sort(byStart)
+    }
   }
-  return origin ?? 0n
+  return nodes
 }
 
-export function totalMs(roots: NodeView[], origin: bigint): number {
-  let end = origin
-  for (const node of walk(roots)) {
-    const value = BigInt(node.span.endUnixNano)
-    if (value > end) end = value
+/** Pre-order iterative walk (safe on deep chains). Return false from visit to stop early. */
+function walkTree(roots: NodeView[], visit: (node: NodeView, parent: NodeView | undefined) => boolean | void): void {
+  const nodes: NodeView[] = []
+  const parents: Array<NodeView | undefined> = []
+  for (let i = roots.length - 1; i >= 0; i--) {
+    nodes.push(roots[i])
+    parents.push(undefined)
   }
-  return Number(end - origin) / 1_000_000
+  while (nodes.length > 0) {
+    const node = nodes.pop()!
+    const parent = parents.pop()
+    if (visit(node, parent) === false) return
+    const children = node.children
+    for (let i = children.length - 1; i >= 0; i--) {
+      nodes.push(children[i])
+      parents.push(node)
+    }
+  }
+}
+
+export function traceBounds(roots: NodeView[]): { origin: bigint; totalMs: number } {
+  let minStart: string | undefined
+  let maxEnd: string | undefined
+  walkTree(roots, node => {
+    const start = node.span.startUnixNano
+    const end = node.span.endUnixNano
+    if (minStart === undefined || compareNanos(start, minStart) < 0) minStart = start
+    if (maxEnd === undefined || compareNanos(end, maxEnd) > 0) maxEnd = end
+  })
+  if (minStart === undefined) return { origin: 0n, totalMs: 0 }
+  const origin = BigInt(minStart)
+  const end = BigInt(maxEnd!)
+  return { origin, totalMs: end > origin ? Number(end - origin) / 1_000_000 : 0 }
 }
 
 export function isError(node: NodeView): boolean {
@@ -46,53 +68,73 @@ export function isError(node: NodeView): boolean {
   return node.span.status === 'error' || status >= 500 || node.span.events.some(e => e.name === 'exception')
 }
 
-const byStart = (a: NodeView, b: NodeView) => {
-  const difference = BigInt(a.span.startUnixNano) - BigInt(b.span.startUnixNano)
-  return difference < 0n ? -1 : difference > 0n ? 1 : 0
-}
-
-/** Pre-order rows, children in start order; collapsed nodes keep their row but hide descendants. */
-export function rows(roots: NodeView[], collapsed: ReadonlySet<string>, slowMs: number): Row[] {
-  const origin = traceOrigin(roots)
+/** Pre-order rows, iterative (safe on 5,000-deep chains), children in start order; collapsed nodes hide descendants. */
+export function rows(roots: NodeView[], collapsed: ReadonlySet<string>, slowMs: number, origin?: bigint): Row[] {
+  const base = origin ?? traceBounds(roots).origin
   const result: Row[] = []
-  const visit = (nodes: NodeView[], depth: number) => {
-    for (const node of [...nodes].sort(byStart)) {
-      result.push({
-        node,
-        depth,
-        hasChildren: node.children.length > 0,
-        offsetMs: offsetMs(node.span.startUnixNano, origin),
-        durationMs: node.span.durationMs,
-        error: isError(node),
-        slow: node.span.durationMs >= slowMs,
-      })
-      if (!collapsed.has(node.span.spanId)) visit(node.children, depth + 1)
+  const nodeStack: NodeView[] = []
+  const depthStack: number[] = []
+  const orderedRoots = sortedByStart(roots)
+  for (let i = orderedRoots.length - 1; i >= 0; i--) {
+    nodeStack.push(orderedRoots[i])
+    depthStack.push(0)
+  }
+  while (nodeStack.length > 0) {
+    const node = nodeStack.pop()!
+    const depth = depthStack.pop()!
+    const children = node.children
+    result.push({
+      node,
+      depth,
+      hasChildren: children.length > 0,
+      offsetMs: offsetMs(node.span.startUnixNano, base),
+      durationMs: node.span.durationMs,
+      error: isError(node),
+      slow: node.span.durationMs >= slowMs,
+    })
+    if (children.length > 0 && !collapsed.has(node.span.spanId)) {
+      const ordered = sortedByStart(children)
+      const nextDepth = depth + 1
+      for (let i = ordered.length - 1; i >= 0; i--) {
+        nodeStack.push(ordered[i])
+        depthStack.push(nextDepth)
+      }
     }
   }
-  visit(roots, 0)
   return result
 }
 
-export function findNode(roots: NodeView[], spanId: string): NodeView | undefined {
-  for (const node of walk(roots)) if (node.span.spanId === spanId) return node
-  return undefined
+export function indexTree(roots: NodeView[]): TreeIndex {
+  const byId = new Map<string, NodeView>()
+  const parentById = new Map<string, NodeView>()
+  walkTree(roots, (node, parent) => {
+    byId.set(node.span.spanId, node)
+    if (parent) parentById.set(node.span.spanId, parent)
+  })
+  return { byId, parentById }
 }
 
-/** The chain from a root down to the node's parent. Empty for roots. */
-export function ancestors(roots: NodeView[], spanId: string): NodeView[] {
-  const parent = new Map<NodeView, NodeView>()
-  let target: NodeView | undefined
-  for (const node of walk(roots)) {
-    if (node.span.spanId === spanId) target = node
-    for (const child of node.children) parent.set(child, node)
-  }
-  const chain: NodeView[] = []
-  for (let node = target && parent.get(target); node; node = parent.get(node)) chain.push(node)
-  return chain.reverse()
+export function findNode(roots: NodeView[], spanId: string): NodeView | undefined {
+  let found: NodeView | undefined
+  walkTree(roots, node => {
+    if (node.span.spanId === spanId) {
+      found = node
+      return false
+    }
+  })
+  return found
 }
 
 /** The first executed method if there is one (what the developer usually wants), else the first server span, else the first root. */
 export function defaultSelection(roots: NodeView[]): string | undefined {
-  const all = walk(roots)
-  return (all.find(n => n.code?.evidence === 'executed') ?? all.find(n => n.kind === 'server') ?? all[0])?.span.spanId
+  let executed: string | undefined
+  let firstServer: string | undefined
+  walkTree(roots, node => {
+    if (node.code?.evidence === 'executed') {
+      executed = node.span.spanId
+      return false
+    }
+    if (firstServer === undefined && node.kind === 'server') firstServer = node.span.spanId
+  })
+  return executed ?? firstServer ?? roots[0]?.span.spanId
 }

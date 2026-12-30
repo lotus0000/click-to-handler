@@ -1,4 +1,4 @@
-// Development only. Load it with `if (import.meta.env.DEV) void import('@codeatlas/web/runtime').then(...)`
+// Development only. Load it with `if (import.meta.env.DEV) void import('click-to-handler/runtime').then(...)`
 // so production builds never contain it.
 import { ROOT_CONTEXT, SpanKind, SpanStatusCode, trace, type Span } from '@opentelemetry/api'
 import { W3CTraceContextPropagator } from '@opentelemetry/core'
@@ -9,9 +9,9 @@ import { WebTracerProvider } from '@opentelemetry/sdk-trace-web'
 import { labelOf } from './labels.js'
 import { setRuntime, type AxiosLikeConfig, type InteractionHandle, type Runtime } from './registry.js'
 
-const axiosSpan = Symbol('codeatlas.axiosSpan')
+const axiosSpan = Symbol('click_to_handler.axiosSpan')
 
-export interface CodeAtlasOptions {
+export interface ClickToHandlerOptions {
   /** OTLP/HTTP traces URL of the collector; may be relative to the page (e.g. a dev-server proxy path). */
   collectorUrl: string
   serviceName: string
@@ -25,7 +25,7 @@ export interface CodeAtlasOptions {
   exporter?: SpanExporter
 }
 
-export interface CodeAtlasHandle {
+export interface ClickToHandlerHandle {
   readonly collectorUrl: string
   shutdown(): Promise<void>
 }
@@ -35,9 +35,9 @@ interface Handle extends InteractionHandle {
   readonly span: Span
 }
 
-let active: CodeAtlasHandle | undefined
+let active: ClickToHandlerHandle | undefined
 
-export function initCodeAtlas(options: CodeAtlasOptions): CodeAtlasHandle {
+export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandlerHandle {
   if (active) return active
 
   const collectorUrl = new URL(options.collectorUrl, location.href).href
@@ -49,9 +49,9 @@ export function initCodeAtlas(options: CodeAtlasOptions): CodeAtlasHandle {
     resource: resourceFromAttributes({ 'service.name': options.serviceName }),
     spanProcessors: [processor],
   })
-  const tracer = provider.getTracer('codeatlas-web')
+  const tracer = provider.getTracer('click-to-handler-web')
   const propagator = new W3CTraceContextPropagator()
-  // Whatever fetch the page has now (possibly the app's own wrapper) is what CodeAtlas calls.
+  // Whatever fetch the page has now (possibly the app's own wrapper) is what click-to-handler calls.
   const original: Fetch = window.fetch
   const exporter = exporterFetch(original)
 
@@ -69,7 +69,7 @@ export function initCodeAtlas(options: CodeAtlasOptions): CodeAtlasHandle {
 
   function onInteraction(event: Event, kind: 'click' | 'submit') {
     const target = event.target instanceof Element ? event.target : null
-    const element = kind === 'submit' ? target : target?.closest('[data-codeatlas],button,a,[role=button],input[type=submit],input[type=button]')
+    const element = kind === 'submit' ? target : target?.closest('[data-click-to-handler],button,a,[role=button],input[type=submit],input[type=button]')
     if (!element) return
     const submitter = kind === 'submit' ? (event as SubmitEvent).submitter : null
     const { label, source } = submitter ? labelOf(submitter, 'click', textLabels) : labelOf(element, kind, textLabels)
@@ -81,10 +81,10 @@ export function initCodeAtlas(options: CodeAtlasOptions): CodeAtlasHandle {
       p.span = tracer.startSpan(`interaction: ${p.label}`, {
         startTime: p.wallMs,
         attributes: {
-          'codeatlas.interaction.name': p.label,
-          'codeatlas.interaction.label_source': p.source,
-          'codeatlas.interaction.event': p.event,
-          'codeatlas.correlation': 'heuristic',
+          'click_to_handler.interaction.name': p.label,
+          'click_to_handler.interaction.label_source': p.source,
+          'click_to_handler.interaction.event': p.event,
+          'click_to_handler.correlation': 'heuristic',
         },
       }, ROOT_CONTEXT)
       p.span.end(p.wallMs)
@@ -96,10 +96,10 @@ export function initCodeAtlas(options: CodeAtlasOptions): CodeAtlasHandle {
 
   function heuristicFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const recent = recentPending()
+    if (!recent) return original(input, init)
     const request = input instanceof Request ? input : undefined
-    const carriesTrace = new Headers(init?.headers ?? request?.headers).has('traceparent')
     // Checked here too, so an untraceable request (collector, cross-origin) never creates the interaction span.
-    if (!recent || carriesTrace || !traceable(resolve(input))) return original(input, init)
+    if (headersCarryTrace(init?.headers ?? request?.headers) || !traceable(resolve(input))) return original(input, init)
     return tracedFetch(heuristicSpan(recent), 'heuristic', input, init)
   }
 
@@ -116,7 +116,7 @@ export function initCodeAtlas(options: CodeAtlasOptions): CodeAtlasHandle {
     return tracer.startSpan(`${method} ${url.pathname}`, {
       kind: SpanKind.CLIENT,
       // Path only: query strings and fragments may hold sensitive values.
-      attributes: { 'http.request.method': method, 'url.path': url.pathname, 'codeatlas.correlation': correlation },
+      attributes: { 'http.request.method': method, 'url.path': url.pathname, 'click_to_handler.correlation': correlation },
     }, trace.setSpan(ROOT_CONTEXT, parent))
   }
 
@@ -148,7 +148,7 @@ export function initCodeAtlas(options: CodeAtlasOptions): CodeAtlasHandle {
     startInteraction(name) {
       pending = null
       const span = tracer.startSpan(`interaction: ${name}`, {
-        attributes: { 'codeatlas.interaction.name': name, 'codeatlas.correlation': 'explicit' },
+        attributes: { 'click_to_handler.interaction.name': name, 'click_to_handler.correlation': 'explicit' },
       }, ROOT_CONTEXT)
       return { name, span } satisfies Handle
     },
@@ -159,7 +159,7 @@ export function initCodeAtlas(options: CodeAtlasOptions): CodeAtlasHandle {
     },
     fetch: (handle, input, init) => tracedFetch((handle as Handle).span, 'explicit', input, init),
     beforeAxiosRequest(config) {
-      const handle = config.codeatlas as Handle | undefined
+      const handle = config.clickToHandler as Handle | undefined
       const recent = handle ? null : recentPending()
       if (!handle && !recent) return config
       const url = axiosUrl(config)
@@ -187,7 +187,7 @@ export function initCodeAtlas(options: CodeAtlasOptions): CodeAtlasHandle {
   window.fetch = patched
   setRuntime(runtime)
 
-  const handle: CodeAtlasHandle = {
+  const handle: ClickToHandlerHandle = {
     collectorUrl,
     async shutdown() {
       document.removeEventListener('click', onClick, { capture: true })
@@ -240,6 +240,17 @@ function axiosUrl(config: AxiosLikeConfig): URL {
     ? (url ? `${config.baseURL.replace(/\/?\/$/, '')}/${url.replace(/^\/+/, '')}` : config.baseURL)
     : url
   return new URL(full, location.href)
+}
+
+function headersCarryTrace(headers: HeadersInit | undefined): boolean {
+  if (!headers) return false
+  if (headers instanceof Headers) return headers.has('traceparent')
+  if (Array.isArray(headers)) {
+    for (let i = 0; i < headers.length; i++) if (headers[i][0].toLowerCase() === 'traceparent') return true
+    return false
+  }
+  for (const key in headers) if (key.toLowerCase() === 'traceparent') return true
+  return false
 }
 
 function axiosCarriesTrace(headers: unknown): boolean {

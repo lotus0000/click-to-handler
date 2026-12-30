@@ -11,7 +11,7 @@ public sealed class MinimalApiSampleTests(PostgresFixture postgres) : IClassFixt
     private WebApplicationFactory<OrderService> Start() => new WebApplicationFactory<OrderService>().WithWebHostBuilder(b => b
         .UseEnvironment("Development")
         .UseSetting("ConnectionStrings:Shop", postgres.ConnectionString)
-        .UseSetting("CodeAtlas:Enabled", "false"));
+        .UseSetting("ClickToHandler:Enabled", "false"));
 
     private async Task<long> OrderCount()
     {

@@ -5,8 +5,8 @@ import { useEffect, useRef } from 'react'
 
 // Bundled with the viewer and served by the collector: Monaco and its worker are never fetched from a CDN.
 ;(self as unknown as { MonacoEnvironment: { getWorker: () => Worker } }).MonacoEnvironment = { getWorker: () => new EditorWorker() }
-monaco.editor.defineTheme('codeatlas-dark', { base: 'vs-dark', inherit: true, rules: [], colors: { 'editor.background': '#0c0c0f' } })
-monaco.editor.defineTheme('codeatlas-light', { base: 'vs', inherit: true, rules: [], colors: { 'editor.background': '#ffffff' } })
+monaco.editor.defineTheme('click-to-handler-dark', { base: 'vs-dark', inherit: true, rules: [], colors: { 'editor.background': '#0c0c0f' } })
+monaco.editor.defineTheme('click-to-handler-light', { base: 'vs', inherit: true, rules: [], colors: { 'editor.background': '#ffffff' } })
 
 export interface MonacoViewProps {
   text: string
@@ -35,7 +35,7 @@ export default function MonacoView({ text, displayStart, displayEnd, navigationL
       fontFamily: "'Geist Mono Variable', ui-monospace, monospace",
       fontSize: 12,
       lineHeight: 19,
-      theme: dark ? 'codeatlas-dark' : 'codeatlas-light',
+      theme: dark ? 'click-to-handler-dark' : 'click-to-handler-light',
     })
     editor.current = instance
     return () => {
@@ -47,17 +47,17 @@ export default function MonacoView({ text, displayStart, displayEnd, navigationL
   }, [text]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    monaco.editor.setTheme(dark ? 'codeatlas-dark' : 'codeatlas-light')
+    monaco.editor.setTheme(dark ? 'click-to-handler-dark' : 'click-to-handler-light')
   }, [dark])
 
   useEffect(() => {
     const instance = editor.current
     if (!instance) return
     const decorations = instance.createDecorationsCollection([
-      { range: new monaco.Range(displayStart, 1, displayEnd, 1), options: { isWholeLine: true, className: 'ca-declaration' } },
+      { range: new monaco.Range(displayStart, 1, displayEnd, 1), options: { isWholeLine: true, className: 'cth-declaration' } },
       ...executableLines.map(line => ({
         range: new monaco.Range(line, 1, line, 1),
-        options: { glyphMarginClassName: 'ca-executable', glyphMarginHoverMessage: { value: 'Executable line (from the PDB)' } },
+        options: { glyphMarginClassName: 'cth-executable', glyphMarginHoverMessage: { value: 'Executable line (from the PDB)' } },
       })),
     ])
     instance.revealLineNearTop(navigationLine)

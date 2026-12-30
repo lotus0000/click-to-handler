@@ -10,8 +10,8 @@
     "skipLibCheck": true,
     "types": ["vite/client"],
     "paths": {
-      "@codeatlas/web": ["./src/index.ts"],
-      "@codeatlas/web/runtime": ["./src/runtime.ts"]
+      "click-to-handler": ["./src/index.ts"],
+      "click-to-handler/runtime": ["./src/runtime.ts"]
     }
   },
   "include": ["src", "test"]

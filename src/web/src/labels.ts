@@ -3,8 +3,8 @@
  * values, textareas and selects are never consulted.
  */
 export function labelOf(element: Element, kind: 'click' | 'submit', textLabels: boolean): { label: string; source: string } {
-  const explicit = element.getAttribute('data-codeatlas')
-  if (explicit) return { label: explicit, source: 'data-codeatlas' }
+  const explicit = element.getAttribute('data-click-to-handler')
+  if (explicit) return { label: explicit, source: 'data-click-to-handler' }
   const aria = element.getAttribute('aria-label')
   if (aria) return { label: aria, source: 'aria-label' }
   if (kind === 'submit') {

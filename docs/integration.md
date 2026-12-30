@@ -1,12 +1,12 @@
-# Integrating CodeAtlas Live into an ASP.NET Core app
+# Integrating click-to-handler into an ASP.NET Core app
 
-CodeAtlas runs only in Debug builds and, by default, only in Development. Release builds contain none of it
+click-to-handler runs only in Debug builds and, by default, only in Development. Release builds contain none of it
 (`scripts/verify-release.sh` proves this on every change).
 
 ## 1. Make the packages available
 
 ```bash
-# in the codeatlas-live repo
+# in the click-to-handler repo
 scripts/pack-local.sh
 ```
 
@@ -15,7 +15,7 @@ Add a `nuget.config` next to your solution (or extend yours):
 ```xml
 <configuration>
   <packageSources>
-    <add key="codeatlas-local" value="/path/to/codeatlas-live/artifacts/nuget" />
+    <add key="click-to-handler-local" value="/path/to/click-to-handler/artifacts/nuget" />
   </packageSources>
 </configuration>
 ```
@@ -24,23 +24,23 @@ Add a `nuget.config` next to your solution (or extend yours):
 
 ```xml
 <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-  <PackageReference Include="CodeAtlas.AspNetCore" Version="0.1.0" />
+  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" />
 </ItemGroup>
 <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
-  <DefineConstants>$(DefineConstants);CODEATLAS</DefineConstants>
+  <DefineConstants>$(DefineConstants);CLICK_TO_HANDLER</DefineConstants>
 </PropertyGroup>
 ```
 
 ## 3. Turn it on
 
 ```csharp
-#if CODEATLAS
-using CodeAtlas.AspNetCore;
+#if CLICK_TO_HANDLER
+using ClickToHandler.AspNetCore;
 #endif
 
 // after your own service registrations
-#if CODEATLAS
-builder.AddCodeAtlas();
+#if CLICK_TO_HANDLER
+builder.AddClickToHandler();
 #endif
 ```
 
@@ -51,8 +51,8 @@ handler itself add one line after the endpoint's own filters:
 
 ```csharp
 group.MapPost("/", Create).WithValidation<ProductRequest>()
-#if CODEATLAS
-    .WithCodeAtlasHandlerSpan()
+#if CLICK_TO_HANDLER
+    .WithClickToHandlerSpan()
 #endif
     .RequirePermission(ProductPermissions.Create);
 ```
@@ -72,8 +72,8 @@ group.MapPost("/", Create).WithValidation<ProductRequest>()
 
 | Option | Default | Config key |
 |---|---|---|
-| `Endpoint` | `http://127.0.0.1:4318/v1/traces` | `CodeAtlas:Endpoint` |
-| `EnableOutsideDevelopment` | `false` | `CodeAtlas:Enabled` (`true` turns it on anywhere, `false` turns it off even in Development) |
+| `Endpoint` | `http://127.0.0.1:4318/v1/traces` | `ClickToHandler:Endpoint` |
+| `EnableOutsideDevelopment` | `false` | `ClickToHandler:Enabled` (`true` turns it on anywhere, `false` turns it off even in Development) |
 | `ServiceName` | application name | — |
 | `KeepDbStatements` | `false` (SQL replaced by "operation + tables") | — |
 | `WrapperSpansBesideAppTracing` | `false` | — |
@@ -85,16 +85,16 @@ Settings never stop your app:
 
 | Setting | When invalid |
 |---|---|
-| `CodeAtlas:Enabled` not `true`/`false` | ignored (warning); the Development default applies |
-| `Endpoint` not an absolute `http(s)` URL | CodeAtlas disables itself (warning); the app runs normally |
+| `ClickToHandler:Enabled` not `true`/`false` | ignored (warning); the Development default applies |
+| `Endpoint` not an absolute `http(s)` URL | click-to-handler disables itself (warning); the app runs normally |
 | `QueueCapacity` < 1, `ExportTimeout` ≤ 0 | replaced by 2048 / 2 s (warning) |
-| `AddCodeAtlas()` called more than once | only the first call counts (warning); no duplicate spans |
+| `AddClickToHandler()` called more than once | only the first call counts (warning); no duplicate spans |
 
-Warnings are logged once at start-up under the `CodeAtlas` prefix.
+Warnings are logged once at start-up under the `click-to-handler` prefix.
 
 ## If your app already uses OpenTelemetry tracing
 
-CodeAtlas is then a pure observer: it follows **your** sampling. It shows only the requests your sampler records, and
+click-to-handler is then a pure observer: it follows **your** sampling. It shows only the requests your sampler records, and
 never changes your sampler's decisions, exporters, enrichment callbacks, processors, the activities they see, or the
 `traceparent` sent downstream. Its own export traffic never shows up in your traces or HTTP client metrics.
 A warning at start-up says so, and the viewer shows a banner. To see every request in Development, sample everything
@@ -121,20 +121,20 @@ Nothing happens to your app: spans go to a bounded background queue and are drop
 The framework's developer exception page handles exceptions inside the pipeline, so a failing request's server span is
 an error with status 500, and the exception itself is recorded on the endpoint, action or handler span.
 
-## Browser: `@codeatlas/web`
+## Browser: `click-to-handler`
 
-`scripts/pack-local.sh` writes `artifacts/npm/codeatlas-web-0.1.0.tgz`. Add it to your app:
+`scripts/pack-local.sh` writes `artifacts/npm/click-to-handler-0.2.0.tgz`. Add it to your app:
 
 ```bash
-npm install /path/to/codeatlas-live/artifacts/npm/codeatlas-web-0.1.0.tgz
+npm install /path/to/click-to-handler/artifacts/npm/click-to-handler-0.2.0.tgz
 ```
 
 Load the runtime in development only — production builds then contain none of it:
 
 ```ts
 if (import.meta.env.DEV)
-  void import('@codeatlas/web/runtime').then(m =>
-    m.initCodeAtlas({ collectorUrl: `${import.meta.env.BASE_URL}codeatlas/v1/traces`, serviceName: 'my-app-web' }))
+  void import('click-to-handler/runtime').then(m =>
+    m.initClickToHandler({ collectorUrl: `${import.meta.env.BASE_URL}click-to-handler/v1/traces`, serviceName: 'my-app-web' }))
 ```
 
 and let the dev server forward **only that path** to the collector, so the browser never talks to another origin and
@@ -148,23 +148,23 @@ export default defineConfig({
   server: {
     // Behind code-server also set allowedHosts: ['code.example.com'] and hmr: { clientPort: 443 }.
     proxy: {
-      [`${base}codeatlas/v1/traces`]: {
+      [`${base}click-to-handler/v1/traces`]: {
         target: 'http://127.0.0.1:4318',
-        rewrite: url => url.slice(`${base}codeatlas`.length),
+        rewrite: url => url.slice(`${base}click-to-handler`.length),
       },
     },
   },
 })
 ```
 
-The proxy key must include `base`: the runtime posts to `${import.meta.env.BASE_URL}codeatlas/v1/traces`.
+The proxy key must include `base`: the runtime posts to `${import.meta.env.BASE_URL}click-to-handler/v1/traces`.
 `samples/MinimalApiSample.Web/vite.config.ts` is a complete example that derives `base`, `allowedHosts` and `hmr` from
 one `DEV_PUBLIC_URL` setting.
 
 Link requests to a click:
 
 ```ts
-import { trackInteraction, instrumentAxios } from '@codeatlas/web'
+import { trackInteraction, instrumentAxios } from 'click-to-handler'
 
 // Explicit: every request made through ix belongs to "Create order", across any number of awaits.
 await trackInteraction('Create order', async ix => {
@@ -173,13 +173,13 @@ await trackInteraction('Create order', async ix => {
 
 // Axios: instrument the instance once; pass ix.axiosConfig() on the requests that belong to the interaction.
 // The type-only import lets TypeScript accept ix.axiosConfig() as an Axios config.
-import type {} from '@codeatlas/web/axios'
+import type {} from 'click-to-handler/axios'
 instrumentAxios(api)
 await trackInteraction('Create order', ix => api.post('/orders', body, ix.axiosConfig()))
 ```
 
 Without `trackInteraction`, a request that starts within 1 s of a click or submit is linked to it **by timing**; the
-viewer marks those links "heuristic". Labels come from markup (`data-codeatlas`, `aria-label`, button text), never
+viewer marks those links "heuristic". Labels come from markup (`data-click-to-handler`, `aria-label`, button text), never
 from what a user typed. Cross-origin requests get a `traceparent` only when allowed with `propagateTo`.
 
 `samples/MinimalApiSample.Web` shows all three styles.
@@ -187,8 +187,8 @@ from what a user typed. Cross-origin requests get a `traceparent` only when allo
 ## The collector
 
 ```bash
-dotnet run --project src/CodeAtlas.Collector -- --source-root /path/to/your/app
-# or: dotnet tool install CodeAtlas.Collector --tool-path ~/.codeatlas --add-source artifacts/nuget && ~/.codeatlas/codeatlas --source-root …
+dotnet run --project src/ClickToHandler.Collector -- --source-root /path/to/your/app
+# or: dotnet tool install ClickToHandler --tool-path ~/.click-to-handler --add-source artifacts/nuget && ~/.click-to-handler/click-to-handler --source-root …
 ```
 
 | Flag | Default | Purpose |
@@ -200,7 +200,7 @@ dotnet run --project src/CodeAtlas.Collector -- --source-root /path/to/your/app
 | `--editor` | `auto` | `auto` (first of `code-server`, `code`, `rider` found on `PATH`), `code-server`, `vscode`, `rider` or `none`. |
 | `--editor-command` | found on `PATH` | Full path to the editor's command-line launcher. |
 
-- **Per-user .NET install** (`~/.dotnet`): the `codeatlas` tool needs `DOTNET_ROOT=$HOME/.dotnet` to find the runtime.
+- **Per-user .NET install** (`~/.dotnet`): the `click-to-handler` tool needs `DOTNET_ROOT=$HOME/.dotnet` to find the runtime.
 - **Windows:** prefer the editors' `.exe` launchers with `--editor-command` (e.g. `Code.exe`, `rider64.exe`); `.cmd`
   launchers run through `cmd.exe`, which interprets `&` and `%` in file names. Source-root matching is case-sensitive in
   this version (see `docs/limitations.md`).
