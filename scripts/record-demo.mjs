@@ -22,6 +22,7 @@ const dotnet = env.DOTNET_ROOT && fs.existsSync(path.join(env.DOTNET_ROOT, 'dotn
 const dbName = `click-to-handler-record-db-${ports.db}`
 const shopRoot = process.platform === 'win32' ? path.join(os.tmpdir(), 'shop') : '/tmp/shop'
 const shopApiDir = path.join(shopRoot, 'MinimalApiSample')
+let shopIsOurs = false
 const children = []
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cth-record-'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
@@ -40,14 +41,15 @@ async function cleanup() {
   for (const c of children) { try { process.kill(process.platform === 'win32' ? c.pid : -c.pid, 'SIGTERM') } catch {} }
   try { run('docker', ['rm', '-f', dbName]) } catch {}
   fs.rmSync(tmpDir, { recursive: true, force: true })
-  fs.rmSync(shopRoot, { recursive: true, force: true })
+  if (shopIsOurs) fs.rmSync(shopRoot, { recursive: true, force: true })
 }
 function stageNeutralSample() {
   const feed = path.join(tmpDir, 'nuget'), pkgs = path.join(tmpDir, 'pkgs')
   const ver = fs.readFileSync(path.join(root, 'Directory.Build.props'), 'utf8').match(/<Version>([^<]+)<\/Version>/)[1].trim()
   for (const p of ['ClickToHandler.Otlp', 'ClickToHandler.AspNetCore'])
     run(dotnet, ['pack', path.join(root, 'src', p), '-c', 'Release', '-o', feed, '--nologo', '-v', 'q'])
-  fs.rmSync(shopRoot, { recursive: true, force: true })
+  if (fs.existsSync(shopRoot)) throw new Error(`${shopRoot} exists already. The recording needs this folder for a copy of the sample; move yours away first.`)
+  shopIsOurs = true
   fs.cpSync(path.join(root, 'samples', 'MinimalApiSample'), shopApiDir, { recursive: true, filter: p => !/[\\/](bin|obj)([\\/]|$)/.test(p) })
   fs.writeFileSync(path.join(shopRoot, 'nuget.config'), `<configuration><packageSources><add key="local" value="${feed}" /></packageSources></configuration>\n`)
   fs.writeFileSync(path.join(shopApiDir, 'MinimalApiSample.csproj'), `<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><PackageReference Include="Npgsql" Version="10.0.3" /><PackageReference Include="ClickToHandler.AspNetCore" Version="${ver}" Condition="'$(Configuration)' == 'Debug'" /></ItemGroup></Project>\n`)
