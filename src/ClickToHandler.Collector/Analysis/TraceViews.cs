@@ -5,7 +5,7 @@ namespace ClickToHandler.Collector.Analysis;
 
 public sealed record CodeRef(string Assembly, string Mvid, long Token, string Function, string Evidence);
 
-public sealed record Gap(string Kind, string Message);
+public sealed record Gap(string Kind, string Message, double? Ms = null);
 
 public sealed record NodeView(
     SpanRecord Span, string Kind, string Evidence, string? Correlation, CodeRef? Code,
