@@ -186,8 +186,11 @@ public class TraceTextTests
     [Theory]
     [InlineData("Shop.Orders.OrderService.CreateAsync(String sku)", "OrderService.CreateAsync")]
     [InlineData("Program.<<Main>$>g__Greet|0_0", "Program.Greet")]
-    [InlineData("Program.<>c.<<Main>$>b__0_1(HttpContext c)", "Program.lambda")]
-    [InlineData("Shop.Orders.<>c__DisplayClass0_0.<Map>b__0(Int32 id)", "Orders.lambda")]
+    [InlineData("Program.<>c.<<Main>$>b__0_1(HttpContext c)", "Program (lambda)")]
+    [InlineData("Shop.Orders.<>c__DisplayClass0_0.<Map>b__0(Int32 id)", "Orders.Map (lambda)")]
+    [InlineData("Shop.Orders.<Map>g__Check|3_0[T](T order)", "Orders.Check[T]")]
+    [InlineData("Program (lambda)", "Program (lambda)")]
+    [InlineData("Shop.Web.OrderEndpoints.MapOrders (lambda)", "OrderEndpoints.MapOrders (lambda)")]
     [InlineData("Shop.OrderService..ctor()", "OrderService..ctor")]
     [InlineData("Main", "Main")]
     public void Method_names_are_short_and_readable(string full, string expected) => Assert.Equal(expected, TraceText.MethodName(full));

@@ -398,17 +398,24 @@ internal static partial class TraceText
     [GeneratedRegex(@"\.<>c(__DisplayClass\w+)?(?=\.)")]
     private static partial Regex ClosureType();
 
-    [GeneratedRegex(@"<[^.]*>b__\w+")]
+    [GeneratedRegex(@"\.<<Main>\$>b__\w+")]
+    private static partial Regex TopLevelLambda();
+
+    [GeneratedRegex(@"<([^<>.]+)>b__\w+")]
     private static partial Regex Lambda();
 
-    /// <summary>"Shop.Orders.OrderService.CreateAsync(String sku)" → "OrderService.CreateAsync".</summary>
+    /// <summary>
+    /// "Shop.Orders.OrderService.CreateAsync(String sku)" → "OrderService.CreateAsync". Lambdas and local functions get the
+    /// names that the app's own spans use: "OrderEndpoints.Map (lambda)", "Program.Greet".
+    /// </summary>
     internal static string MethodName(string method)
     {
+        // A parameter list follows the name directly; " (lambda)" is a part of the name.
         var parenthesis = method.IndexOf('(');
-        var name = parenthesis < 0 ? method : method[..parenthesis];
+        var name = parenthesis > 0 && method[parenthesis - 1] != ' ' ? method[..parenthesis] : method;
         // What the compiler makes of local functions and lambdas: "<<Main>$>g__Greet|0_0", "<>c.<Map>b__0".
-        name = LocalFunction().Replace(name, "$1");
-        name = Lambda().Replace(ClosureType().Replace(name, ""), "lambda");
+        name = ClosureType().Replace(LocalFunction().Replace(name, "$1"), "");
+        name = Lambda().Replace(TopLevelLambda().Replace(name, " (lambda)"), "$1 (lambda)");
         var constructor = name.EndsWith("..ctor", StringComparison.Ordinal) ? "..ctor" : "";
         var parts = name[..^constructor.Length].Split('.');
         var take = constructor.Length > 0 ? 1 : 2;
