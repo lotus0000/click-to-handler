@@ -182,6 +182,39 @@ public sealed class StackFrameTests : IDisposable
     }
 
     [Fact]
+    public async Task A_class_library_beside_the_recorded_assembly_knows_its_own_files()
+    {
+        var domain = Directory.CreateDirectory(Path.Combine(_root, "domain")).FullName;
+        var text = FixtureAssembly.FixtureText.Replace("\r\n", "\n");
+        var source = Write(domain, "OrderService.cs", text);
+        var library = FixtureAssembly.Build(Path.GetDirectoryName(_fixture.DllPath)!, text, assemblyName: "Domain", sourcePathOverride: source);
+        var before = DateTime.UnixEpoch.AddDays(1);
+        File.SetLastWriteTimeUtc(library.DllPath, before);
+        await using var host = await StartAsync(Frame("Fixture.Orders.Count(String a)", source, 11));
+
+        // Touched after the exception, but still what the build used.
+        File.SetLastWriteTimeUtc(source, DateTime.UtcNow);
+        Assert.True((await FrameAsync(host)).GetProperty("location").GetProperty("found").GetBoolean());
+
+        // Edited before the exception and not rebuilt.
+        Write(domain, "OrderService.cs", "// one more line\n" + text);
+        await RefusedAsync(host, "changed after the build");
+
+        // Rebuilt after the exception: the file fits the new build, the recorded line belongs to the old one.
+        FixtureAssembly.Build(Path.GetDirectoryName(_fixture.DllPath)!, "// one more line\n" + text, assemblyName: "Domain", sourcePathOverride: source);
+        await RefusedAsync(host, "rebuilt after this exception was recorded");
+    }
+
+    [Fact]
+    public async Task A_frame_from_before_a_rebuild_is_refused()
+    {
+        await using var host = await StartAsync(Frame("Fixture.Orders.LoadAsync(Int32 id)", _fixture.SourcePath, 15));
+        FixtureAssembly.Build(Path.GetDirectoryName(_fixture.DllPath)!, "// one more line\n" + FixtureAssembly.FixtureText);
+
+        await RefusedAsync(host, "rebuilt after this exception was recorded");
+    }
+
+    [Fact]
     public async Task The_editor_opens_the_line_of_the_frame()
     {
         if (OperatingSystem.IsWindows()) return;

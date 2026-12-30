@@ -171,19 +171,20 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
         return (location, includeText ? parsed.DisplayText : null);
     }
 
-    /// <summary>Whether these are the bytes the assembly was built from; null when its PDB does not know the file.</summary>
-    internal bool? IsAsBuilt(string assemblyPath, string file, byte[] bytes)
+    /// <summary>The assembly's identity, and whether these are the bytes it was built from; null when its PDB does not know the file.</summary>
+    internal (Guid Mvid, bool Same)? BuildOf(string assemblyPath, string file, byte[] bytes)
     {
         if (!IsAllowed(assemblyPath) || !System.IO.File.Exists(assemblyPath)) return null;
         try
         {
-            if (Load(assemblyPath)?.Pdb.GetMetadataReader() is not { } pdb) return null;
+            if (Load(assemblyPath) is not { } loaded) return null;
+            var pdb = loaded.Pdb.GetMetadataReader();
             foreach (var handle in pdb.Documents)
             {
                 var document = pdb.GetDocument(handle);
                 if (pdb.GetString(document.Name) != file) continue;
                 return Checksum(pdb.GetGuid(document.HashAlgorithm), bytes) is { } actual
-                    ? actual.AsSpan().SequenceEqual(pdb.GetBlobBytes(document.Hash)) : null;
+                    ? (loaded.Mvid, actual.AsSpan().SequenceEqual(pdb.GetBlobBytes(document.Hash))) : null;
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException) { }

@@ -48,16 +48,53 @@ internal sealed class SourceLookup(PdbSourceMap map, TraceStore store)
             return Refuse("The source file could not be read.");
         }
 
-        // The build knows the file's checksum. When no recorded step is from the same assembly, the time of the change has to do.
-        bool? asBuilt = null;
-        foreach (var assembly in spans.Select(s => TraceAnalyzer.CodeOf(s)?.Assembly).OfType<string>().Distinct())
-            if ((asBuilt = map.IsAsBuilt(assembly, found.File, bytes)) is not null) break;
-        var changed = asBuilt is { } same ? !same : written > DateTime.UnixEpoch.AddTicks((long)(recorded.TimeUnixNano / 100));
+        var build = CheckBuild(spans, found.File, bytes, written, DateTime.UnixEpoch.AddTicks((long)(recorded.TimeUnixNano / 100)));
+        if (build == BuildState.Rebuilt) return Refuse("The assembly was rebuilt after this exception was recorded, so line numbers may be wrong. Repeat the request.");
         using var reader = new StreamReader(new MemoryStream(bytes));
         var text = reader.ReadToEnd();
-        if (changed || found.Line > text.Count(c => c == '\n') + 1)
+        if (build == BuildState.Edited || found.Line > text.Count(c => c == '\n') + 1)
             return Refuse("The source file changed after the build, so line numbers may be wrong. Rebuild and repeat the request.");
         return (new(true, null, found.File, relative, found.Line, found.Line, found.Line, [], "frame", false, "stack trace"), text);
+    }
+
+    private enum BuildState { Same, Edited, Rebuilt }
+
+    /// <summary>
+    /// Whether the file is still what the app that threw was built from. The build knows the file's checksum: first the
+    /// assemblies of the recorded steps, then the ones beside them (the app's class libraries). Only when none knows the
+    /// file do the times decide.
+    /// </summary>
+    private BuildState CheckBuild(IReadOnlyList<SpanRecord> spans, string file, byte[] bytes, DateTime written, DateTime thrown)
+    {
+        var steps = spans.Select(TraceAnalyzer.CodeOf).OfType<CodeRef>().DistinctBy(c => c.Assembly).ToList();
+        foreach (var step in steps)
+            if (map.BuildOf(step.Assembly, file, bytes) is { } build)
+                return !Guid.TryParse(step.Mvid, out var mvid) || build.Mvid != mvid ? BuildState.Rebuilt : build.Same ? BuildState.Same : BuildState.Edited;
+
+        // No step recorded the identity of these, so a later build shows only in the time of the file.
+        foreach (var (assembly, builtAt) in Neighbours(steps.Select(s => s.Assembly)))
+            if (map.BuildOf(assembly, file, bytes) is { } build)
+                return builtAt > thrown ? BuildState.Rebuilt : build.Same ? BuildState.Same : BuildState.Edited;
+
+        return written > thrown ? BuildState.Edited : BuildState.Same;
+    }
+
+    /// <summary>The assemblies with a PDB beside them in the same folders, the newest first: a renamed project leaves its old one behind.</summary>
+    private List<(string Path, DateTime BuiltAt)> Neighbours(IEnumerable<string> assemblies)
+    {
+        var known = assemblies.Where(map.IsAllowed).ToHashSet(StringComparer.Ordinal);
+        var found = new List<(string Path, DateTime BuiltAt)>();
+        foreach (var folder in known.Select(Path.GetDirectoryName).OfType<string>().Distinct())
+        {
+            try
+            {
+                found.AddRange(Directory.EnumerateFiles(folder, "*.dll")
+                    .Where(dll => !known.Contains(dll) && File.Exists(Path.ChangeExtension(dll, ".pdb")) && map.IsAllowed(dll))
+                    .Select(dll => (dll, File.GetLastWriteTimeUtc(dll))));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        return [.. found.OrderByDescending(f => f.BuiltAt)];
     }
 
     private static bool IsSource(string path) => SourceExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
