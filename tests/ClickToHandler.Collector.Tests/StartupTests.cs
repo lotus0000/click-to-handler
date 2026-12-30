@@ -62,4 +62,49 @@ public class StartupTests
 
         Assert.Contains("click-to-handler", html);
     }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("-h")]
+    public void Help_flag_prints_usage_and_exits_zero(string flag)
+    {
+        using var output = new StringWriter();
+
+        var handled = CollectorCli.TryHandleMetaArgs([flag], output, out var exitCode);
+
+        Assert.True(handled);
+        Assert.Equal(0, exitCode);
+        Assert.Contains("--urls", output.ToString());
+        Assert.Contains("--source-root", output.ToString());
+    }
+
+    [Fact]
+    public void Version_flag_prints_version_and_exits_zero()
+    {
+        using var output = new StringWriter();
+
+        var handled = CollectorCli.TryHandleMetaArgs(["--version"], output, out var exitCode);
+
+        Assert.True(handled);
+        Assert.Equal(0, exitCode);
+        Assert.Contains(CollectorApp.Version, output.ToString());
+    }
+
+    [Fact]
+    public async Task Port_in_use_is_detected_and_formatted_as_a_single_sentence()
+    {
+        await using var first = await CollectorHost.StartAsync();
+        await using var second = CollectorApp.Create([$"--urls={first.BaseUrl}"], b => b.Logging.ClearProviders());
+
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => second.StartAsync());
+
+        Assert.True(CollectorCli.IsAddressInUse(error), $"Expected address-in-use, got: {error}");
+        var message = CollectorCli.FormatPortInUseMessage(
+            CollectorOptions.From(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["urls"] = first.BaseUrl })
+                .Build(), "/tmp"));
+        Assert.Contains("already in use", message);
+        Assert.Contains("--urls", message);
+        Assert.DoesNotContain('\n', message);
+    }
 }

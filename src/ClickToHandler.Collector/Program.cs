@@ -1,4 +1,8 @@
 using ClickToHandler.Collector;
+using Microsoft.Extensions.DependencyInjection;
+
+if (CollectorCli.TryHandleMetaArgs(args, Console.Out, out var exitCode))
+    return exitCode;
 
 Microsoft.AspNetCore.Builder.WebApplication app;
 try
@@ -11,5 +15,23 @@ catch (InvalidOperationException e)
     Console.Error.WriteLine($"click-to-handler: {e.Message}");
     return 2;
 }
-app.Run();
+
+try
+{
+    await app.StartAsync();
+}
+catch (Exception e) when (CollectorCli.IsAddressInUse(e))
+{
+    var options = app.Services.GetRequiredService<CollectorOptions>();
+    Console.Error.WriteLine(CollectorCli.FormatPortInUseMessage(options));
+    return 2;
+}
+
+var startedOptions = app.Services.GetRequiredService<CollectorOptions>();
+var viewerUrl = startedOptions.PublicUrl?.ToString() ?? app.Urls.FirstOrDefault() ?? startedOptions.Urls[0].ToString();
+if (!viewerUrl.EndsWith('/')) viewerUrl += "/";
+Console.WriteLine($"Viewer: {viewerUrl}");
+Console.WriteLine($"Source: {string.Join(", ", startedOptions.SourceRoots)}");
+
+await app.WaitForShutdownAsync();
 return 0;

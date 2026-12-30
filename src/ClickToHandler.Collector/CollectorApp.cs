@@ -2,6 +2,8 @@ using ClickToHandler.Collector.Api;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace ClickToHandler.Collector;
 
@@ -28,6 +30,10 @@ public static class CollectorApp
             WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot"),
         });
         builder.Configuration.AddCommandLine(args, Switches.ToDictionary());
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        // Host logs startup bind failures with a full stack trace before StartAsync throws; Program.cs handles them cleanly.
+        builder.Logging.AddFilter("Microsoft.Extensions.Hosting.Internal.Host", LogLevel.None);
+        builder.Services.Configure<ConsoleLifetimeOptions>(o => o.SuppressStatusMessages = true);
         configure?.Invoke(builder);
 
         var options = CollectorOptions.From(builder.Configuration, Directory.GetCurrentDirectory());
