@@ -70,20 +70,21 @@ const stageHtml = shopUrl => `<!doctype html><html><head><meta charset="utf-8"><
 <div id="win"><div id="bar"><i class="d r"></i><i class="d y"></i><i class="d g"></i><span>Sample Shop</span></div><div id="shopWrap"><iframe id="shop" src="${shopUrl}"></iframe></div></div>
 <div id="rip"></div><svg id="ptr" viewBox="0 0 24 24"><path d="M4 2l14 10-6 1.2 3.2 6.8-2.4 1.1-3.2-6.8L4 19z" fill="#fff" stroke="#09090b" stroke-width="1.6" stroke-linejoin="round"/></svg></body></html>`
 
-const socialHtml = shotUrl => `<!doctype html><html><head><meta charset="utf-8"><style>
+const socialHtml = (tree, where, source) => `<!doctype html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{width:1280px;height:640px;overflow:hidden;background:radial-gradient(circle at 82% 15%,#2b1318 0%,#09090b 62%);color:#fafafa;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;padding:42px 46px;gap:36px}
 .left{width:485px;flex:none;display:flex;flex-direction:column;gap:20px}
 .tag{font:600 17px/1 ui-monospace,monospace;color:#38bdf8;letter-spacing:.04em;text-transform:uppercase}
 h1{font:800 58px/1.05 system-ui,-apple-system,sans-serif;letter-spacing:-.03em}
 p{font:500 23px/1.38 system-ui,-apple-system,sans-serif;color:#d4d4d8}
-.shot{flex:1;height:556px;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.18);box-shadow:0 24px 64px rgba(0,0,0,.75);background:#0c0c0f;display:flex;flex-direction:column}
+.shot{flex:1;border-radius:14px;overflow:hidden;border:1px solid rgba(255,255,255,.18);box-shadow:0 24px 64px rgba(0,0,0,.75);background:#09090b;display:flex;flex-direction:column}
 .shotbar{height:30px;background:#18181b;border-bottom:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:7px;padding:0 14px;font:500 12px/1 ui-monospace,monospace;color:#a1a1aa}
 .shotbar i{width:9px;height:9px;border-radius:50%;display:inline-block}
-.shot img{width:100%;height:calc(100% - 30px);object-fit:cover;object-position:top left}
+.shot img{width:100%;display:block}
+.source{border-top:1px solid rgba(255,255,255,.14);padding:8px 12px 10px;display:flex;flex-direction:column;gap:8px}
 </style></head><body><div class="left"><div class="tag">ASP.NET Core + React</div><h1>click-to-handler</h1>
 <p>Click a button in your React app. See the request, the ASP.NET Core handler and the database calls it ran. Open the source in your editor, or ask your coding agent why it failed.</p></div>
-<div class="shot"><div class="shotbar"><i style="background:#ef4444"></i><i style="background:#f59e0b"></i><i style="background:#22c55e"></i><span style="margin-left:8px">click-to-handler</span></div><img src="${shotUrl}" /></div></body></html>`
+<div class="shot"><div class="shotbar"><i style="background:#ef4444"></i><i style="background:#f59e0b"></i><i style="background:#22c55e"></i><span style="margin-left:8px">click-to-handler</span></div><img src="${tree}" /><div class="source"><img src="${where}" /><img src="${source}" /></div></div></body></html>`
 
 async function main() {
   await buildViewer({ root, env, quiet: true })
@@ -174,9 +175,7 @@ async function main() {
       await oosBtn.click()
       await viewer.getByRole('main', { name: 'Trace' }).getByText('Create order (out of stock)', { exact: true }).first().waitFor({ timeout: 15_000 })
       await viewer.getByRole('complementary', { name: 'Inspector' }).getByRole('region', { name: 'Exception' }).filter({ hasText: 'Out of stock' }).waitFor({ timeout: 15_000 })
-      const ed = viewer.getByRole('complementary', { name: 'Inspector' }).locator('.monaco-editor')
-      await ed.filter({ hasText: 'CreateOrder' }).waitFor({ timeout: 15_000 })
-      const eb = await ed.boundingBox(); await page.mouse.move(eb.x + 80, eb.y + 40); await page.mouse.wheel(0, 170)
+      await viewer.getByRole('complementary', { name: 'Inspector' }).locator('.cth-thrown').waitFor({ timeout: 15_000 })
     })
     await hold(36)
     const openBtn = viewer.getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'Open in VS Code' }), ob = await openBtn.boundingBox()
@@ -187,13 +186,28 @@ async function main() {
     const gifOut = path.join(root, 'docs', 'images', 'demo.gif'), pal = path.join(tmpDir, 'palette.png')
     run('ffmpeg', ['-y', '-framerate', '12', '-i', path.join(tmpDir, 'f%04d.png'), '-vf', 'scale=1080:-1:flags=lanczos,palettegen=max_colors=256:stats_mode=full', pal])
     run('ffmpeg', ['-y', '-framerate', '12', '-i', path.join(tmpDir, 'f%04d.png'), '-i', pal, '-lavfi', 'scale=1080:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle', '-loop', '0', gifOut])
-    const wide = await browser.newContext({ viewport: { width: 1200, height: 640 }, deviceScaleFactor: 2, colorScheme: 'dark' }), wp = await wide.newPage()
+    // The steps, and below them the line that threw.
+    const wide = await browser.newContext({ viewport: { width: 1500, height: 900 }, deviceScaleFactor: 2, colorScheme: 'dark' }), wp = await wide.newPage()
     await wp.goto(`http://127.0.0.1:${ports.collector}/`)
-    await wp.getByRole('main', { name: 'Trace' }).getByText('Create order (out of stock)', { exact: true }).first().waitFor({ timeout: 15_000 })
-    await wp.getByRole('complementary', { name: 'Inspector' }).getByRole('region', { name: 'Exception' }).waitFor({ timeout: 15_000 })
-    const treeShot = await wp.getByRole('main', { name: 'Trace' }).screenshot(); await wide.close()
+    const trace = wp.getByRole('main', { name: 'Trace' }), inspector = wp.getByRole('complementary', { name: 'Inspector' })
+    await trace.getByText('Create order (out of stock)', { exact: true }).first().waitFor({ timeout: 15_000 })
+    await inspector.locator('.cth-thrown').waitFor({ timeout: 15_000 })
+    const separatorTo = async x => {
+      const s = await wp.getByRole('separator', { name: 'Resize inspector' }).boundingBox()
+      await wp.mouse.move(s.x + s.width / 2, 450); await wp.mouse.down(); await wp.mouse.move(x, 450, { steps: 6 }); await wp.mouse.up()
+      await wp.mouse.move(5, 5); await sleep(300)
+    }
+    const cut = async (x, y, height) => `data:image/png;base64,${(await wp.screenshot({ clip: { x, y, width: 638, height } })).toString('base64')}`
+    const top = await trace.boundingBox()
+    await separatorTo(top.x + 640)
+    const last = await wp.getByRole('treeitem').last().boundingBox(), tree = await cut(top.x, top.y, last.y + last.height - top.y + 4)
+    await separatorTo(780)
+    const line = await inspector.locator('.cth-thrown').boundingBox(), editor = await inspector.locator('.monaco-editor').boundingBox()
+    const label = await inspector.getByText('Thrown here').boundingBox()
+    const where = await cut(label.x, label.y - 20, 38), source = await cut(editor.x, line.y - 5 * line.height, 7 * line.height)
+    await wide.close()
     const card = await browser.newPage({ viewport: { width: 1280, height: 640 }, deviceScaleFactor: 1 })
-    await card.setContent(socialHtml(`data:image/png;base64,${treeShot.toString('base64')}`))
+    await card.setContent(socialHtml(tree, where, source))
     await card.screenshot({ path: path.join(root, 'docs', 'images', 'social-preview.png') })
     console.log(`demo.gif: ${(fs.statSync(gifOut).size / 1024).toFixed(0)} KB, ${frameIdx} frames (${(frameIdx / 12).toFixed(1)} s)`)
     console.log(`social-preview.png: ${(fs.statSync(path.join(root, 'docs', 'images', 'social-preview.png')).size / 1024).toFixed(0)} KB`)

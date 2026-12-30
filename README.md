@@ -2,7 +2,7 @@
 
 **Click a button in your React app. See the request, the ASP.NET Core handler and the database calls it ran. Open the source in your editor, or ask your coding agent why it failed.**
 
-![A click on "Create Order" in a small shop shows the request, the endpoint, the handler, three database calls and the handler's source. A second click on "Create Order (out of stock)" shows the failing steps, the exception and the source, with the pointer resting on "Open in VS Code".](docs/images/demo.gif)
+![A click on "Create Order" in a small shop shows the request, the endpoint, the handler, three database calls and the handler's source. A second click on "Create Order (out of stock)" shows the failing steps, the exception and the line that threw it, with the pointer resting on "Open in VS Code".](docs/images/demo.gif)
 
 [![CI](https://github.com/lotus0000/click-to-handler/actions/workflows/ci.yml/badge.svg)](https://github.com/lotus0000/click-to-handler/actions/workflows/ci.yml)
 [![NuGet](https://img.shields.io/nuget/v/ClickToHandler.AspNetCore?label=NuGet)](https://www.nuget.org/packages/ClickToHandler.AspNetCore)

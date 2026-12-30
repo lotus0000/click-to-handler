@@ -2,7 +2,7 @@
 
 **在 React 畫面點一下按鈕，直接看到送出的請求、執行的 ASP.NET Core handler 和資料庫查詢。點下去就能在編輯器打開原始碼，或直接問你的 coding agent 為什麼失敗。**
 
-![在範例商店點下「Create Order」後，旁邊顯示請求、endpoint、handler、三次資料庫查詢與 handler 原始碼；接著點下「Create Order (out of stock)」，顯示失敗步驟、例外訊息與原始碼，游標最後停在「Open in VS Code」上。](docs/images/demo.gif)
+![在範例商店點下「Create Order」後，旁邊顯示請求、endpoint、handler、三次資料庫查詢與 handler 原始碼；接著點下「Create Order (out of stock)」，顯示失敗的步驟、例外訊息，以及丟出例外的那一行，游標最後停在「Open in VS Code」上。](docs/images/demo.gif)
 
 [![CI](https://github.com/lotus0000/click-to-handler/actions/workflows/ci.yml/badge.svg)](https://github.com/lotus0000/click-to-handler/actions/workflows/ci.yml)
 [![NuGet](https://img.shields.io/nuget/v/ClickToHandler.AspNetCore?label=NuGet)](https://www.nuget.org/packages/ClickToHandler.AspNetCore)

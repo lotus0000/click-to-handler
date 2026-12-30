@@ -27,7 +27,8 @@ public sealed class OrderService(NpgsqlDataSource db)
         {
             check.Parameters.Add(new NpgsqlParameter { Value = sku });
             var stock = await check.ExecuteScalarAsync(cancellationToken) as int? ?? throw new InvalidOperationException($"Unknown product: {sku}");
-            if (stock < quantity) throw new InvalidOperationException($"Out of stock: {sku}");
+            if (stock < quantity)
+                throw new InvalidOperationException($"Out of stock: {sku}");
         }
 
         await using (var take = new NpgsqlCommand("UPDATE products SET stock = stock - $1 WHERE sku = $2", connection, transaction))
