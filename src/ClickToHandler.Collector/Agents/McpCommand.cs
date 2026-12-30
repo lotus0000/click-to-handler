@@ -53,14 +53,15 @@ internal static class McpCommand
             try { await link.EnsureAsync(stop.Token); }
             catch (ViewerProblem e) { Console.Error.WriteLine($"click-to-handler: {e.Message}"); }
             catch (Exception e) when (stop.IsCancellationRequested || e is ObjectDisposedException) { }
+            catch (Exception e) { Console.Error.WriteLine($"click-to-handler: {TraceText.Clean(e.Message)}"); }
         });
 
         await Task.WhenAny(run, input.Ended, Task.Delay(Timeout.Infinite, stop.Token));
         // Whatever still hangs after this must not keep the process, its viewer and its port alive.
         using var lastResort = new Timer(_ => Environment.Exit(0), null, TimeSpan.FromSeconds(1.7), Timeout.InfiniteTimeSpan);
         await stop.CancelAsync();
-        await warmUp;
-        await link.DisposeAsync();
+        try { await warmUp; }
+        finally { await link.DisposeAsync(); }
         return 0;
     }
 

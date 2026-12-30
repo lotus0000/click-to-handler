@@ -26,11 +26,17 @@ public sealed record CollectorOptions(
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(u => Uri.TryCreate(u, UriKind.Absolute, out var uri) ? uri : throw new InvalidOperationException($"'{u}' is not a URL."))
             .ToList();
+        if (urls.Count == 0)
+            throw new InvalidOperationException("--urls must contain at least one http(s) loopback URL.");
         foreach (var url in urls)
+        {
+            if (url.Scheme is not ("http" or "https"))
+                throw new InvalidOperationException($"'{url}' is not an http(s) URL.");
             if (!LoopbackHosts.Contains(url.Host))
                 throw new InvalidOperationException(
                     $"The click-to-handler collector only listens on loopback addresses (127.0.0.1, localhost, [::1]); '{url}' is not one. " +
                     "To reach it from another machine, use a proxy you control, such as code-server's /absproxy/, and pass --public-url.");
+        }
 
         var publicUrl = configuration["ClickToHandler:PublicUrl"] is { Length: > 0 } raw
             ? Uri.TryCreate(raw, UriKind.Absolute, out var parsed) && parsed.Scheme is "http" or "https"

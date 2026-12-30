@@ -21,6 +21,15 @@ public class StartupTests
         Assert.Contains("loopback", error.Message);
     }
 
+    [Theory]
+    [InlineData("", "at least one")]
+    [InlineData("ftp://127.0.0.1:4318", "http(s)")]
+    public void Refuses_empty_or_non_http_urls(string url, string expected)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => CollectorApp.Create([$"--urls={url}"]));
+        Assert.Contains(expected, error.Message);
+    }
+
     [Fact]
     public async Task Answers_info_on_loopback()
     {
