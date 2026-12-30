@@ -9,7 +9,8 @@
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./runtime": { "types": "./dist/runtime.d.ts", "import": "./dist/runtime.js" },
-    "./axios": { "types": "./dist/axios.d.ts", "import": "./dist/axios.js" }
+    "./axios": { "types": "./dist/axios.d.ts", "import": "./dist/axios.js" },
+    "./vite": { "types": "./dist/vite.d.ts", "import": "./dist/vite.js" }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
@@ -24,8 +25,8 @@
     "@opentelemetry/sdk-trace-base": "2.12.0",
     "@opentelemetry/sdk-trace-web": "2.12.0"
   },
-  "peerDependencies": { "axios": ">=1" },
-  "peerDependenciesMeta": { "axios": { "optional": true } },
+  "peerDependencies": { "axios": ">=1", "vite": ">=6" },
+  "peerDependenciesMeta": { "axios": { "optional": true }, "vite": { "optional": true } },
   "devDependencies": {
     "@opentelemetry/otlp-transformer": "0.223.0",
     "@types/node": "24.19.2",

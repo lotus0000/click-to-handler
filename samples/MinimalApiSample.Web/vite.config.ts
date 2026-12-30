@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
+import { clickToHandler } from 'click-to-handler/vite'
 import { defineConfig, loadEnv } from 'vite'
 
 export default defineConfig(({ command, mode }) => {
@@ -8,20 +9,16 @@ export default defineConfig(({ command, mode }) => {
   const publicUrl = env.DEV_PUBLIC_URL ? new URL(env.DEV_PUBLIC_URL) : undefined
   const base = publicUrl ? publicUrl.pathname.replace(/\/?$/, '/') : '/'
   const api = env.SAMPLE_API || 'http://127.0.0.1:5180'
-  const collector = env.CLICK_TO_HANDLER_COLLECTOR || 'http://127.0.0.1:4318'
 
   return {
     base,
-    plugins: [react()],
+    plugins: [react(), clickToHandler()],
     server: {
       allowedHosts: publicUrl ? [publicUrl.hostname] : [],
       hmr: publicUrl ? { clientPort: Number(publicUrl.port) || (publicUrl.protocol === 'https:' ? 443 : 80) } : undefined,
-      // Everything is same-origin for the browser: API calls carry their traceparent without CORS, and the
-      // browser's spans reach the collector the same way (also through code-server's /absproxy/).
+      // API calls go through the dev server so they are same-origin and carry traceparent without CORS.
       proxy: {
         [`${base}api`]: { target: api, rewrite: (url: string) => url.slice(base.length - 1) },
-        // Only the OTLP endpoint: the collector's other APIs (session token, opening files) stay unreachable from this origin.
-        [`${base}click-to-handler/v1/traces`]: { target: collector, rewrite: (url: string) => url.slice(`${base}click-to-handler`.length) },
       },
     },
     test: { environment: 'jsdom' },
