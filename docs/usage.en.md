@@ -1,20 +1,20 @@
-# CodeAtlas Live usage guide
+# click-to-handler usage guide
 
 [繁體中文版本](usage.zh-TW.md)
 
 ## Public distribution and package locations
 
-Source code is in the public repository `<owner>/codeatlas-live`. NuGet packages
+Source code is in the public repository `<owner>/click-to-handler`. NuGet packages
 and the npm tarball are attached to its
 `v0.1.0` Release (open this repository's Releases page).
 Open the release page and expand **Assets**; browser downloads do not require repository access:
 
 | Type | Release asset |
 | --- | --- |
-| NuGet backend integration | `CodeAtlas.AspNetCore.0.1.0.nupkg` |
-| NuGet shared transport | `CodeAtlas.Otlp.0.1.0.nupkg` |
-| NuGet collector/tool | `CodeAtlas.Collector.0.1.0.nupkg` |
-| npm browser integration (`@codeatlas/web`) | `codeatlas-web-0.1.0.tgz` |
+| NuGet backend integration | `ClickToHandler.AspNetCore.0.1.0.nupkg` |
+| NuGet shared transport | `ClickToHandler.Otlp.0.1.0.nupkg` |
+| NuGet collector/tool | `ClickToHandler.0.1.0.nupkg` |
+| npm browser integration (`click-to-handler`) | `click-to-handler-0.1.0.tgz` |
 
 These are public Release downloads, not registry publications. They are not
 published on nuget.org or npmjs.com, and no private package registry is configured.
@@ -25,10 +25,10 @@ For CLI downloads, install GitHub CLI and run `gh auth login` if required by the
 Replace `<owner>` with the owner shown in the repository URL before running these commands:
 
 ```bash
-gh repo clone <owner>/codeatlas-live
-cd codeatlas-live
-gh release download v0.1.0 --repo <owner>/codeatlas-live --pattern '*.nupkg' --dir artifacts/nuget
-gh release download v0.1.0 --repo <owner>/codeatlas-live --pattern '*.tgz' --dir artifacts/npm
+gh repo clone <owner>/click-to-handler
+cd click-to-handler
+gh release download v0.1.0 --repo <owner>/click-to-handler --pattern '*.nupkg' --dir artifacts/nuget
+gh release download v0.1.0 --repo <owner>/click-to-handler --pattern '*.tgz' --dir artifacts/npm
 ```
 
 Packages are now in `artifacts/nuget/` and `artifacts/npm/` inside your checkout.
@@ -37,7 +37,7 @@ Installing packages does not start any services automatically.
 
 ## Run the demo first
 
-From the CodeAtlas repository:
+From the click-to-handler repository:
 
 ```bash
 scripts/demo.sh
@@ -52,7 +52,7 @@ request. Press Ctrl+C to stop the demo.
 For remote code-server access:
 
 ```bash
-CODEATLAS_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
+CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
 ```
 
 Replace the example hostname with your code-server address. Keep authentication
@@ -64,27 +64,27 @@ Follow [integration.md](integration.md) for complete configuration examples:
 
 1. Add the absolute path of `artifacts/nuget` to your existing `nuget.config`.
    Preserve existing package sources.
-2. Reference `CodeAtlas.AspNetCore` version `0.1.0` only in Debug and define the
-   `CODEATLAS` compilation symbol.
-3. Import its namespace and call `builder.AddCodeAtlas()` inside `#if CODEATLAS`.
+2. Reference `ClickToHandler.AspNetCore` version `0.1.0` only in Debug and define the
+   `CLICK_TO_HANDLER` compilation symbol.
+3. Import its namespace and call `builder.AddClickToHandler()` inside `#if CLICK_TO_HANDLER`.
 4. Optionally enable Minimal API handler spans. Preserve permissions, validation,
    and existing tracing behavior.
 5. Install the browser tarball from your application's frontend directory:
 
    ```bash
-   npm install /absolute/path/to/codeatlas-live/artifacts/npm/codeatlas-web-0.1.0.tgz
+   npm install /absolute/path/to/click-to-handler/artifacts/npm/click-to-handler-0.1.0.tgz
    ```
 
    Initialize it only in development. Proxy only the base-aware
-   `codeatlas/v1/traces` path, never collector management APIs.
+   `click-to-handler/v1/traces` path, never collector management APIs.
 6. Start the collector. Set `--source-root` to the observed application's source,
-   not the CodeAtlas repository.
+   not the click-to-handler repository.
 
-From the CodeAtlas repository, install and start the packaged tool:
+From the click-to-handler repository, install and start the packaged tool:
 
 ```bash
-dotnet tool install CodeAtlas.Collector --version 0.1.0 --tool-path ./artifacts/tool --add-source ./artifacts/nuget
-./artifacts/tool/codeatlas --source-root /absolute/path/to/your-app
+dotnet tool install ClickToHandler --version 0.1.0 --tool-path ./artifacts/tool --add-source ./artifacts/nuget
+./artifacts/tool/click-to-handler --source-root /absolute/path/to/your-app
 ```
 
 The default viewer address is `http://127.0.0.1:4318/`. If the tool is already
@@ -93,22 +93,22 @@ installed, use it or run `dotnet tool update` when needed instead of reinstallin
 Alternatively, run the collector from source:
 
 ```bash
-dotnet run --project src/CodeAtlas.Collector -- --source-root /absolute/path/to/your-app
+dotnet run --project src/ClickToHandler.Collector -- --source-root /absolute/path/to/your-app
 ```
 
 ## Local project-reference integration example
 
 If your application already uses a local ProjectReference, do not replace it with
-package references unnecessarily. First run `scripts/pack-local.sh` in CodeAtlas
+package references unnecessarily. First run `scripts/pack-local.sh` in click-to-handler
 to build the required assets. An application with its own development launcher
-may use the following pattern (the launcher is not provided by CodeAtlas):
+may use the following pattern (the launcher is not provided by click-to-handler):
 
 ```bash
-CODEATLAS_ROOT=/absolute/path/to/codeatlas-live ./script/dev-codeatlas.sh
+CLICK_TO_HANDLER_ROOT=/absolute/path/to/click-to-handler ./script/dev-click-to-handler.sh
 ```
 
 Your launcher should manage the collector, backend, and frontend. Use its printed URLs.
-To disable integration, unset `CODEATLAS_ROOT` and restart the normal development
+To disable integration, unset `CLICK_TO_HANDLER_ROOT` and restart the normal development
 workflow. If your development supervisor opts in explicitly, check that
 configuration too.
 
@@ -123,10 +123,10 @@ SQL defaults to operation and table names, but exception messages, stack traces,
 and custom tags can still contain sensitive information.
 
 - Run the application's tests and a Release build; verify production excludes
-  the CodeAtlas runtime.
+  the click-to-handler runtime.
 - Click the actual UI and verify new traces, success/failure status, source-file
   opening, and code-server paths.
-- Run `scripts/test-all.sh` in CodeAtlas for automated checks. See
+- Run `scripts/test-all.sh` in click-to-handler for automated checks. See
   [manual-checks.md](manual-checks.md) for manual acceptance.
 - If no traces appear, check collector startup, Debug/Development settings,
   proxy/base paths, and the application's OpenTelemetry sampling before assuming

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 export type ThemeMode = 'system' | 'light' | 'dark'
 
-const key = 'codeatlas.theme'
+const key = 'click_to_handler.theme'
 const darkQuery = '(prefers-color-scheme: dark)'
 
 export function readMode(): ThemeMode {

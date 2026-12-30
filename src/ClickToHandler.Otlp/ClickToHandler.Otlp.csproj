@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>ClickToHandler.Otlp</PackageId>
+    <Version>0.1.0</Version>
+    <Description>OTLP trace messages (opentelemetry-proto v1.5.0) used internally by click-to-handler.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Google.Protobuf" Version="3.36.2" />
+    <PackageReference Include="Grpc.Tools" Version="2.84.0" PrivateAssets="all" />
+    <Protobuf Include="protos/**/*.proto" ProtoRoot="protos" GrpcServices="None" Access="Internal" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ClickToHandler.AspNetCore" />
+    <InternalsVisibleTo Include="ClickToHandler.Collector" />
+    <InternalsVisibleTo Include="ClickToHandler.Otlp.Tests" />
+    <InternalsVisibleTo Include="ClickToHandler.AspNetCore.Tests" />
+    <InternalsVisibleTo Include="ClickToHandler.Collector.Tests" />
+    <InternalsVisibleTo Include="ClickToHandler.Benchmarks" />
+  </ItemGroup>
+</Project>

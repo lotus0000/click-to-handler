@@ -5,11 +5,11 @@
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.19.1" />
   </ItemGroup>
 
-  <!-- CodeAtlas: Debug builds only. -->
+  <!-- click-to-handler: Debug builds only. -->
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-    <PackageReference Include="CodeAtlas.AspNetCore" Version="0.1.0" />
+    <PackageReference Include="ClickToHandler.AspNetCore" Version="0.1.0" />
   </ItemGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
-    <DefineConstants>$(DefineConstants);CODEATLAS</DefineConstants>
+    <DefineConstants>$(DefineConstants);CLICK_TO_HANDLER</DefineConstants>
   </PropertyGroup>
 </Project>

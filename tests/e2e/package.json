@@ -1,5 +1,5 @@
 {
-  "name": "codeatlas-e2e",
+  "name": "click-to-handler-e2e",
   "private": true,
   "type": "module",
   "scripts": { "test": "playwright test" },

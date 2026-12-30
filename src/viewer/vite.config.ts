@@ -9,7 +9,7 @@ export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  build: { outDir: '../CodeAtlas.Collector/wwwroot', emptyOutDir: true, chunkSizeWarningLimit: 6000 },
+  build: { outDir: '../ClickToHandler.Collector/wwwroot', emptyOutDir: true, chunkSizeWarningLimit: 6000 },
   // `npm run dev` against a collector on the default port.
   server: { proxy: { '/api': 'http://127.0.0.1:4318', '/live': { target: 'http://127.0.0.1:4318', ws: true } } },
   test: { environment: 'jsdom', setupFiles: ['./test/setup.ts'], css: false, env: { TZ: 'UTC' } },

@@ -14,7 +14,7 @@ const getFlag = (flag, def) => {
   const i = args.indexOf(flag)
   return i >= 0 && i + 1 < args.length ? args[i + 1] : def
 }
-const wwwroot = path.resolve(getFlag('--wwwroot', path.join(repoRoot, 'src/CodeAtlas.Collector/wwwroot')))
+const wwwroot = path.resolve(getFlag('--wwwroot', path.join(repoRoot, 'src/ClickToHandler.Collector/wwwroot')))
 const samples = Number(getFlag('--samples', '5'))
 
 function findHeadlessShell() {
@@ -49,11 +49,11 @@ function findHeadlessShell() {
 const EPOCH = 1735689600000000000n
 function makeSpan(traceId, spanId, parentSpanId, name, kind, startMs, endMs, attrs = {}) {
   return {
-    traceId, spanId, parentSpanId, name, kind, service: 'bench-api', scope: 'CodeAtlas.Components',
+    traceId, spanId, parentSpanId, name, kind, service: 'bench-api', scope: 'ClickToHandler.Components',
     startUnixNano: String(EPOCH + BigInt(startMs) * 1_000_000n),
     endUnixNano: String(EPOCH + BigInt(endMs) * 1_000_000n),
     durationMs: endMs - startMs, status: 'ok', statusMessage: null, attributes: attrs, events: [],
-    resource: { 'service.name': 'bench-api', 'codeatlas.sampling': 'codeatlas' },
+    resource: { 'service.name': 'bench-api', 'click_to_handler.sampling': 'click-to-handler' },
   }
 }
 function makeNode(span, kind, children = []) {
@@ -73,7 +73,7 @@ function makeWideTrace(traceId, label, count, startOffsetMs) {
   const summary = {
     traceId, startUnixNano: String(EPOCH + BigInt(startOffsetMs) * 1_000_000n), durationMs: count * 2 + 100,
     interaction: label, correlation: 'explicit', method: 'POST', route: `/api/wide-${count}`, statusCode: 200,
-    hasError: false, spanCount: count, sampling: 'codeatlas',
+    hasError: false, spanCount: count, sampling: 'click-to-handler',
   }
   return { summary, roots: [root], truncated: false, explanation: [{ kind: 'request', text: `POST /api/wide-${count} returned 200.`, spanIds: ['0000000000000001'] }] }
 }
@@ -89,7 +89,7 @@ function makeDeepTrace(traceId, label, count, startOffsetMs) {
   const summary = {
     traceId, startUnixNano: String(EPOCH + BigInt(startOffsetMs) * 1_000_000n), durationMs: count * 2 + 10,
     interaction: label, correlation: 'explicit', method: 'POST', route: `/api/deep-${count}`, statusCode: 200,
-    hasError: false, spanCount: count, sampling: 'codeatlas',
+    hasError: false, spanCount: count, sampling: 'click-to-handler',
   }
   return { summary, roots: [child], truncated: false, explanation: [{ kind: 'request', text: `POST /api/deep-${count} returned 200.`, spanIds: ['0000000000000001'] }] }
 }
@@ -132,7 +132,7 @@ const { port } = server.address()
 const baseUrl = `http://127.0.0.1:${port}/`
 
 const chromePath = findHeadlessShell()
-const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'codeatlas-chs-'))
+const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'click-to-handler-chs-'))
 const chrome = spawn(chromePath, [
   '--headless', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage',
   '--remote-debugging-port=0', '--window-size=1440,900', `--user-data-dir=${userDataDir}`, 'about:blank',

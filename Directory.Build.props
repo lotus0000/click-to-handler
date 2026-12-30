@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <IsPackable>false</IsPackable>
-    <PathMap Condition="'$(Configuration)' == 'Release'">$(MSBuildThisFileDirectory)=/_/codeatlas-live/</PathMap>
+    <PathMap Condition="'$(Configuration)' == 'Release'">$(MSBuildThisFileDirectory)=/_/click-to-handler/</PathMap>
     <EnableSourceLink Condition="'$(Configuration)' == 'Release'">false</EnableSourceLink>
   </PropertyGroup>
 </Project>

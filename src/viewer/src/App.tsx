@@ -44,7 +44,7 @@ const paneStorage: LayoutStorage = {
 
 export function App({ live = signalRLive }: { live?: LiveSource }) {
   const theme = useTheme()
-  const panes = useDefaultLayout({ id: 'codeatlas.panes', storage: paneStorage, onlySaveAfterUserInteractions: true })
+  const panes = useDefaultLayout({ id: 'click_to_handler.panes', storage: paneStorage, onlySaveAfterUserInteractions: true })
   const [slowMs] = useState(slowFromUrl)
   const [info, setInfo] = useState<CollectorInfo | null>(null)
   const [summaries, setSummaries] = useState<TraceSummary[]>([])

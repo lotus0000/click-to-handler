@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The "Create Order" demo with real processes: Postgres in Docker (a dependency of the sample only — CodeAtlas needs
+# The "Create Order" demo with real processes: Postgres in Docker (a dependency of the sample only — click-to-handler needs
 # no Docker), the collector, MinimalApiSample and its React app. Ctrl+C stops everything.
 #
 #   scripts/demo.sh
-#   CODEATLAS_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh   # through code-server's /absproxy/<port>/
+#   CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh   # through code-server's /absproxy/<port>/
 #   scripts/demo.sh --check                                                   # start, verify, stop
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"

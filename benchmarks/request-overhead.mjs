@@ -98,7 +98,7 @@ function stopChild(child) {
 }
 
 const pgPort = await freePort()
-const containerName = `codeatlas-bench-pg-${process.pid}`
+const containerName = `click-to-handler-bench-pg-${process.pid}`
 let collectorProc = null
 let apiProc = null
 
@@ -112,9 +112,9 @@ process.on('SIGINT', async () => { await cleanup(); process.exit(130) })
 process.on('SIGTERM', async () => { await cleanup(); process.exit(143) })
 
 try {
-  console.log('Building MinimalApiSample (Debug) and CodeAtlas.Collector (Release)...')
+  console.log('Building MinimalApiSample (Debug) and ClickToHandler.Collector (Release)...')
   execFileSync(dotnetBin, ['build', path.join(repoRoot, 'samples/MinimalApiSample/MinimalApiSample.csproj'), '-c', 'Debug', '--nologo', '-v', 'q'], { stdio: 'inherit' })
-  execFileSync(dotnetBin, ['build', path.join(repoRoot, 'src/CodeAtlas.Collector/CodeAtlas.Collector.csproj'), '-c', 'Release', '--nologo', '-v', 'q'], { stdio: 'inherit' })
+  execFileSync(dotnetBin, ['build', path.join(repoRoot, 'src/ClickToHandler.Collector/ClickToHandler.Collector.csproj'), '-c', 'Release', '--nologo', '-v', 'q'], { stdio: 'inherit' })
 
   console.log(`Starting disposable Postgres 18 on 127.0.0.1:${pgPort}${syncCommitOff ? ' (synchronous_commit=off)' : ''}...`)
   execFileSync('docker', [
@@ -136,7 +136,7 @@ try {
   }
 
   const sampleDll = path.join(repoRoot, 'samples/MinimalApiSample/bin/Debug/net10.0/MinimalApiSample.dll')
-  const collectorDll = path.join(repoRoot, 'src/CodeAtlas.Collector/bin/Release/net10.0/CodeAtlas.Collector.dll')
+  const collectorDll = path.join(repoRoot, 'src/ClickToHandler.Collector/bin/Release/net10.0/ClickToHandler.Collector.dll')
   const connStr = `Host=127.0.0.1;Port=${pgPort};Database=shop;Username=postgres;Password=postgres`
 
   const collectorPort = await freePort()
@@ -150,9 +150,9 @@ try {
   await waitForHttp(collectorPort, '/api/info')
 
   const modes = [
-    { key: 'disabled', label: 'CodeAtlas disabled (baseline)', env: { CodeAtlas__Enabled: 'false' } },
-    { key: 'running', label: 'CodeAtlas + collector running', env: { CodeAtlas__Enabled: 'true', CodeAtlas__Endpoint: `http://127.0.0.1:${collectorPort}/v1/traces` } },
-    { key: 'stopped', label: 'CodeAtlas + collector stopped', env: { CodeAtlas__Enabled: 'true', CodeAtlas__Endpoint: `http://127.0.0.1:${closedPort}/v1/traces` } },
+    { key: 'disabled', label: 'click-to-handler disabled (baseline)', env: { ClickToHandler__Enabled: 'false' } },
+    { key: 'running', label: 'click-to-handler + collector running', env: { ClickToHandler__Enabled: 'true', ClickToHandler__Endpoint: `http://127.0.0.1:${collectorPort}/v1/traces` } },
+    { key: 'stopped', label: 'click-to-handler + collector stopped', env: { ClickToHandler__Enabled: 'true', ClickToHandler__Endpoint: `http://127.0.0.1:${closedPort}/v1/traces` } },
   ]
 
   const results = {

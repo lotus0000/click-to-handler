@@ -1,7 +1,7 @@
 import { SpanKind, SpanStatusCode } from '@opentelemetry/api'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { trackInteraction } from '../src/index'
-import { initCodeAtlas } from '../src/runtime'
+import { initClickToHandler } from '../src/runtime'
 import { currentRuntime } from '../src/registry'
 import { named, parentId, sleep, start, traceparent } from './support'
 
@@ -16,15 +16,15 @@ describe('explicit interactions', () => {
 
     const [interaction] = named(current.spans(), 'interaction: Create order')
     const [client] = named(current.spans(), 'POST /api/orders')
-    expect(interaction.attributes['codeatlas.interaction.name']).toBe('Create order')
-    expect(interaction.attributes['codeatlas.correlation']).toBe('explicit')
+    expect(interaction.attributes['click_to_handler.interaction.name']).toBe('Create order')
+    expect(interaction.attributes['click_to_handler.correlation']).toBe('explicit')
     expect(client.kind).toBe(SpanKind.CLIENT)
     expect(parentId(client)).toBe(interaction.spanContext().spanId)
-    expect(client.attributes['codeatlas.correlation']).toBe('explicit')
+    expect(client.attributes['click_to_handler.correlation']).toBe('explicit')
     expect(client.attributes['http.request.method']).toBe('POST')
     expect(client.attributes['url.path']).toBe('/api/orders')
     expect(client.attributes['http.response.status_code']).toBe(201)
-    expect(client.instrumentationScope.name).toBe('codeatlas-web')
+    expect(client.instrumentationScope.name).toBe('click-to-handler-web')
     expect(traceparent(current.calls[0])).toBe(`00-${client.spanContext().traceId}-${client.spanContext().spanId}-01`)
   })
 
@@ -95,7 +95,7 @@ describe('explicit interactions', () => {
       return network(input, init)
     }) as typeof fetch
     const exporter = (await import('@opentelemetry/sdk-trace-base')).InMemorySpanExporter
-    const handle = initCodeAtlas({ collectorUrl: 'http://localhost:4318/v1/traces', serviceName: 't', exporter: new exporter() })
+    const handle = initClickToHandler({ collectorUrl: 'http://localhost:4318/v1/traces', serviceName: 't', exporter: new exporter() })
 
     await trackInteraction('Save', ix => ix.fetch('/api/save'))
 
@@ -115,7 +115,7 @@ describe('explicit interactions', () => {
       return network(input, { ...init, headers: merged })
     }) as typeof fetch
     const { InMemorySpanExporter } = await import('@opentelemetry/sdk-trace-base')
-    const handle = initCodeAtlas({ collectorUrl: 'http://localhost:4318/v1/traces', serviceName: 't', exporter: new InMemorySpanExporter() })
+    const handle = initClickToHandler({ collectorUrl: 'http://localhost:4318/v1/traces', serviceName: 't', exporter: new InMemorySpanExporter() })
 
     await trackInteraction('Save', ix => ix.fetch('/api/x', { method: 'POST', headers: { 'content-type': 'application/json' } }))
     await handle.shutdown()
@@ -149,7 +149,7 @@ describe('explicit interactions', () => {
     window.fetch = wrapper
     try {
       const { InMemorySpanExporter } = await import('@opentelemetry/sdk-trace-base')
-      const handle = initCodeAtlas({ collectorUrl: 'http://localhost:4318/v1/traces', serviceName: 't', exporter: new InMemorySpanExporter() })
+      const handle = initClickToHandler({ collectorUrl: 'http://localhost:4318/v1/traces', serviceName: 't', exporter: new InMemorySpanExporter() })
       const exporterFetch = (window.fetch as typeof fetch & { __original?: typeof fetch }).__original!
       await exporterFetch('http://localhost:4318/v1/traces', { method: 'POST' })
       await handle.shutdown()
@@ -163,16 +163,16 @@ describe('explicit interactions', () => {
   })
 
   it('resolves a relative collector URL against the page', async () => {
-    current = start({ collectorUrl: '/codeatlas/v1/traces' })
+    current = start({ collectorUrl: '/click-to-handler/v1/traces' })
 
-    expect(current.handle.collectorUrl).toBe('http://localhost:3000/codeatlas/v1/traces')
+    expect(current.handle.collectorUrl).toBe('http://localhost:3000/click-to-handler/v1/traces')
   })
 
   it('is idempotent and shuts down cleanly', async () => {
     current = start()
     const fake = current.fake
 
-    expect(initCodeAtlas({ collectorUrl: 'http://x/v1/traces', serviceName: 'again' })).toBe(current.handle)
+    expect(initClickToHandler({ collectorUrl: 'http://x/v1/traces', serviceName: 'again' })).toBe(current.handle)
     expect((window.fetch as typeof fetch & { __original?: unknown }).__original).toBe(fake)
 
     await current.stop()

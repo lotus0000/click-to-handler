@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the viewer into src/CodeAtlas.Collector/wwwroot and verifies that no CDN references
+// Builds the viewer into src/ClickToHandler.Collector/wwwroot and verifies that no CDN references
 // leaked in and that Monaco's worker and bundled fonts are present. Cross-platform (no bash needed).
 
 import { spawn } from 'node:child_process'
@@ -101,7 +101,7 @@ export async function buildViewer({
   await runCommand(npm.command, [...npm.prefixArgs, 'ci', '--silent'], { cwd: viewerDir, env, stdio })
   await runCommand(npm.command, [...npm.prefixArgs, 'run', 'build', '--silent'], { cwd: viewerDir, env, stdio })
 
-  const outDir = path.join(root, 'src', 'CodeAtlas.Collector', 'wwwroot')
+  const outDir = path.join(root, 'src', 'ClickToHandler.Collector', 'wwwroot')
   const indexHtml = path.join(outDir, 'index.html')
   if (!fs.existsSync(indexHtml)) {
     throw new Error(`build-viewer: ${indexHtml} missing`)
@@ -131,7 +131,7 @@ export async function buildViewer({
   }
 
   if (!quiet) {
-    console.log('viewer built into src/CodeAtlas.Collector/wwwroot')
+    console.log('viewer built into src/ClickToHandler.Collector/wwwroot')
   }
 }
 

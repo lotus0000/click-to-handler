@@ -8,7 +8,7 @@ import { failure, heuristic, success, summaries } from './support'
 const summary = (traceId: string, startUnixNano: string, server = true): TraceSummary => ({
   traceId, startUnixNano, durationMs: 1, interaction: null, correlation: null,
   method: server ? 'GET' : null, route: server ? '/x' : null, statusCode: server ? 200 : null,
-  hasError: false, spanCount: 1, sampling: 'codeatlas',
+  hasError: false, spanCount: 1, sampling: 'click-to-handler',
 })
 
 describe('time', () => {

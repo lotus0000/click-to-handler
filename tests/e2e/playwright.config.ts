@@ -7,7 +7,7 @@ const q = (value: string) =>
 const sampleEnv = (port: number) => ({
   ASPNETCORE_URLS: `http://127.0.0.1:${port}`,
   ASPNETCORE_ENVIRONMENT: 'Development',
-  CodeAtlas__Endpoint: collectorEndpoint,
+  ClickToHandler__Endpoint: collectorEndpoint,
 })
 
 export default defineConfig({
@@ -19,9 +19,9 @@ export default defineConfig({
   use: { viewport: { width: 1440, height: 900 }, trace: 'retain-on-failure' },
   webServer: [
     {
-      command: `dotnet run --project ${q(`${repo}/src/CodeAtlas.Collector`)} -- --urls http://127.0.0.1:${ports.collector} --source-root ${q(`${repo}/samples`)} --editor code-server --editor-command ${q(`${repo}/tests/e2e/recorder-editor.sh`)}`,
+      command: `dotnet run --project ${q(`${repo}/src/ClickToHandler.Collector`)} -- --urls http://127.0.0.1:${ports.collector} --source-root ${q(`${repo}/samples`)} --editor code-server --editor-command ${q(`${repo}/tests/e2e/recorder-editor.sh`)}`,
       url: `${urls.viewer}api/info`,
-      env: { CODEATLAS_RECORDER_FILE: recorderFile },
+      env: { CLICK_TO_HANDLER_RECORDER_FILE: recorderFile },
       timeout: 240_000,
     },
     {
@@ -40,7 +40,7 @@ export default defineConfig({
       command: `npx vite --port ${ports.web} --strictPort --host 127.0.0.1`,
       cwd: `${repo}/samples/MinimalApiSample.Web`,
       url: urls.app,
-      env: { SAMPLE_API: `http://127.0.0.1:${ports.api}`, CODEATLAS_COLLECTOR: `http://127.0.0.1:${ports.collector}` },
+      env: { SAMPLE_API: `http://127.0.0.1:${ports.api}`, CLICK_TO_HANDLER_COLLECTOR: `http://127.0.0.1:${ports.collector}` },
       timeout: 120_000,
     },
   ],

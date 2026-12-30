@@ -3,7 +3,7 @@ using Npgsql;
 namespace MinimalApiSample.Orders;
 
 /// <summary>
-/// Plain application code. It has no span of its own: CodeAtlas shows its database calls under the handler that
+/// Plain application code. It has no span of its own: click-to-handler shows its database calls under the handler that
 /// called it, and its frames in exception stack traces.
 /// </summary>
 public sealed class OrderService(NpgsqlDataSource db)

@@ -9,7 +9,7 @@ public sealed class ControllerSampleTests
 {
     private static WebApplicationFactory<OrderService> Start() => new WebApplicationFactory<OrderService>().WithWebHostBuilder(b => b
         .UseEnvironment("Development")
-        .UseSetting("CodeAtlas:Enabled", "false"));
+        .UseSetting("ClickToHandler:Enabled", "false"));
 
     [Fact]
     public async Task Creates_and_lists_orders()
