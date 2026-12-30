@@ -12,7 +12,7 @@ import { Inspector } from '@/components/Inspector'
 import { TopBar } from '@/components/TopBar'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { followTarget, hasServer, mergeSummaries } from '@/model/activity'
+import { followTarget, mergeSummaries, requestText } from '@/model/activity'
 import { formatMs } from '@/model/time'
 import { defaultSelection, findNode } from '@/model/tree'
 import { useTheme } from '@/theme'
@@ -189,7 +189,7 @@ function TraceHeader({ summary, truncated }: { summary: TraceSummary; truncated:
         <span className="font-medium">{summary.interaction ?? 'No interaction'}</span>
         {summary.correlation && <CorrelationBadge kind={summary.correlation} />}
         <ArrowRight className="size-4 text-muted-foreground" aria-hidden />
-        <span className="font-mono text-sm">{hasServer(summary) ? `${summary.method ?? ''} ${summary.route ?? ''}`.trim() : 'no server span'}</span>
+        <span className="font-mono text-sm">{requestText(summary)}</span>
         <StatusText summary={summary} />
         <span className="text-sm text-muted-foreground">
           {formatMs(summary.durationMs)} · {summary.spanCount} spans

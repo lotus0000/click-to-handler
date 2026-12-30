@@ -9,7 +9,9 @@ describe('explain', () => {
   it('shows every line the collector wrote, grouped, with its spans', () => {
     render(<ExplainView view={success} onSelectSpan={() => {}} />)
 
-    for (const line of success.explanation) expect(screen.getByText(line.text)).toBeInTheDocument()
+    // Text between backticks is set as code, without the backticks.
+    const shown = Array.from(document.querySelectorAll('li p'), p => p.textContent)
+    expect(shown).toEqual(expect.arrayContaining(success.explanation.map(l => l.text.replaceAll('`', ''))))
     expect(screen.getByRole('region', { name: 'Entry point' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Database and HTTP' })).toBeInTheDocument()
     expect(screen.getByText(/nothing unrecorded is stated as fact/)).toBeInTheDocument()

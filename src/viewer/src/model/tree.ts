@@ -1,4 +1,4 @@
-import type { NodeView } from '@/api/types'
+import type { CodeRef, NodeView } from '@/api/types'
 import { compareNanos, offsetMs } from './time'
 
 export interface Row {
@@ -159,6 +159,15 @@ export function spansWithRecordedMethodBelow(roots: NodeView[]): Set<string> {
   return result
 }
 
+const INLINE_LAMBDA = 'Program (lambda)'
+
+/** The span's name; an inline endpoint, which has no name of its own, is named by its place ("Program.cs:30"). */
+export const displayName = (node: NodeView) =>
+  node.code?.place ? node.span.name.replace(INLINE_LAMBDA, node.code.place) : node.span.name
+
+/** The method's full name, or its place when it has none. */
+export const methodName = (code: CodeRef) => code.place ?? code.function
+
 /**
  * Name shown in a tree row: drops a leading prefix that only repeats the kind tag already in front of it.
  * The tooltip and inspector keep the recorded span name unchanged.
@@ -182,18 +191,20 @@ export function treeSpanName(kind: string, name: string, hasRouteChip = false): 
   return stripped.length > 0 ? stripped : name
 }
 
-/** The first executed method if there is one (what the developer usually wants), else the first routing method, else the first server span, else the first root. */
+/** The first executed method if there is one (what the developer usually wants), else the first routing method, else the first server span, else a request to another origin (it says where to look), else the first root. */
 export function defaultSelection(roots: NodeView[]): string | undefined {
   let executed: string | undefined
   let routing: string | undefined
   let firstServer: string | undefined
+  let otherOrigin: string | undefined
   walkTree(roots, node => {
     if (node.code?.evidence === 'executed') {
       executed = node.span.spanId
       return false
     }
-    if (routing === undefined && node.code?.evidence === 'routing') routing = node.span.spanId
+    if (routing === undefined && node.code) routing = node.span.spanId
+    if (otherOrigin === undefined && node.gaps.some(g => g.kind === 'other-origin')) otherOrigin = node.span.spanId
     if (firstServer === undefined && node.kind === 'server') firstServer = node.span.spanId
   })
-  return executed ?? routing ?? firstServer ?? roots[0]?.span.spanId
+  return executed ?? routing ?? firstServer ?? otherOrigin ?? roots[0]?.span.spanId
 }

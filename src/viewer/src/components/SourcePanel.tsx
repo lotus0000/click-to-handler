@@ -1,7 +1,7 @@
 import { Copy, ExternalLink } from 'lucide-react'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { getSource, openInEditor } from '@/api/client'
-import type { CodeRef, CollectorInfo, SourceLocation, SourceResponse } from '@/api/types'
+import { getFrameSource, getSource, openFrameInEditor, openInEditor } from '@/api/client'
+import type { CodeRef, CollectorInfo, FrameRef, SourceLocation, SourceResponse } from '@/api/types'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -16,8 +16,7 @@ export function editorName(kind?: string): string {
 }
 
 export function describeSource(code: CodeRef, location: SourceLocation): string {
-  const evidence = code.evidence === 'routing'
-    ? 'The route points here; whether it ran is not recorded'
+  const evidence = code.evidence === 'routing' ? 'The route points to this method.'
     : 'Executed method'
   return location.mapping === 'pdb only' ? `${evidence} · PDB only (declaration not found)` : evidence
 }
@@ -27,19 +26,24 @@ export function describeMapping(location: SourceLocation): string {
   return [mapping, location.kind, location.stateMachine ? 'async or iterator' : null].filter(Boolean).join(' · ')
 }
 
+/** A method, or a line of a recorded stack trace with the words for it ("Thrown here"). */
+export type SourceTarget = { code: CodeRef } | { frame: FrameRef; words: string }
+
 type State = { status: 'loading' } | { status: 'loaded'; source: SourceResponse } | { status: 'failed'; message: string }
 type Notice = { tone: 'ok' | 'error'; text: string }
 
-export function SourcePanel({ code, info, dark }: { code: CodeRef; info: CollectorInfo | null; dark: boolean }) {
+export function SourcePanel({ target, info, dark }: { target: SourceTarget; info: CollectorInfo | null; dark: boolean }) {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [notice, setNotice] = useState<Notice | null>(null)
-  const identity = `${code.assembly}|${code.mvid}|${code.token}`
+  const identity = 'code' in target
+    ? `${target.code.assembly}|${target.code.mvid}|${target.code.token}`
+    : `${target.frame.trace}|${target.frame.span}|${target.frame.exception}|${target.frame.frame}`
 
   useEffect(() => {
     let current = true
     setState({ status: 'loading' })
     setNotice(null)
-    getSource(code).then(
+    ;('code' in target ? getSource(target.code) : getFrameSource(target.frame)).then(
       source => current && setState({ status: 'loaded', source }),
       (e: Error) => current && setState({ status: 'failed', message: e.message }),
     )
@@ -58,7 +62,7 @@ export function SourcePanel({ code, info, dark }: { code: CodeRef; info: Collect
   }
 
   const shownPath = location.relativePath ?? location.file!
-  const target = `${location.file}:${location.navigationLine}`
+  const pathAndLine = `${location.file}:${location.navigationLine}`
   const editor = editorName(info?.editor.kind)
   const available = info?.editor.available ?? false
   const namedEditor = Boolean(info?.editor.kind && info.editor.kind !== 'auto' && info.editor.kind !== 'none')
@@ -72,7 +76,7 @@ export function SourcePanel({ code, info, dark }: { code: CodeRef; info: Collect
   const open = async () => {
     setNotice(null)
     try {
-      const result = await openInEditor(code)
+      const result = await ('code' in target ? openInEditor(target.code) : openFrameInEditor(target.frame))
       setNotice({ tone: 'ok', text: `Opened ${shownPath}:${result.line} in ${editor}` })
     } catch (e) {
       setNotice({ tone: 'error', text: (e as Error).message })
@@ -80,10 +84,10 @@ export function SourcePanel({ code, info, dark }: { code: CodeRef; info: Collect
   }
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(target)
-      setNotice({ tone: 'ok', text: `Copied ${target}` })
+      await navigator.clipboard.writeText(pathAndLine)
+      setNotice({ tone: 'ok', text: `Copied ${pathAndLine}` })
     } catch {
-      setNotice({ tone: 'error', text: `Copy failed. Path: ${target}` })
+      setNotice({ tone: 'error', text: `Copy failed. Path: ${pathAndLine}` })
     }
   }
 
@@ -94,9 +98,13 @@ export function SourcePanel({ code, info, dark }: { code: CodeRef; info: Collect
           <span>{shownPath}</span>
           <span className="whitespace-nowrap text-muted-foreground">:{location.navigationLine}</span>
         </p>
-        <p className="text-xs text-muted-foreground" title={describeMapping(location)}>
-          {describeSource(code, location)}
-        </p>
+        {'code' in target ? (
+          <p className="text-xs text-muted-foreground" title={describeMapping(location)}>
+            {describeSource(target.code, location)}
+          </p>
+        ) : (
+          <p className="text-xs text-error">{target.words}</p>
+        )}
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={open} disabled={!available} title={available ? undefined : missingTitle}>
@@ -123,6 +131,8 @@ export function SourcePanel({ code, info, dark }: { code: CodeRef; info: Collect
             navigationLine={location.navigationLine}
             executableLines={location.executableLines}
             dark={dark}
+            error={'frame' in target}
+            language={/\.cs$/i.test(shownPath) ? 'csharp' : 'plaintext'}
           />
         </Suspense>
       </div>

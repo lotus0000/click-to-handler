@@ -27,13 +27,38 @@ export interface SpanRecord {
   durationMs: number
 }
 
-/** A method identity. `evidence` is "executed" (a span of that method ran) or "routing" (route metadata only). */
+/**
+ * A method identity. `evidence` is "executed" (a span of that method ran), "stack" (the route points to it and a recorded
+ * stack trace names it) or "routing" (route metadata only). `place` ("Program.cs:30") names an inline endpoint.
+ */
 export interface CodeRef {
   assembly: string
   mvid: string
   token: number
   function: string
   evidence: string
+  place: string | null
+}
+
+/** One of the app's own stack frames. `thrown`: no other frame lies between it and the throw. `inMethod`: it lies in the method of its step. */
+export interface FrameView {
+  function: string
+  path: string
+  line: number
+  thrown: boolean
+  inMethod: boolean
+}
+
+export interface ExceptionView {
+  frames: FrameView[]
+}
+
+/** Names a recorded frame by its numbers; the collector takes the path from its own record. */
+export interface FrameRef {
+  trace: string
+  span: string
+  exception: number
+  frame: number
 }
 
 export interface Gap {
@@ -50,6 +75,16 @@ export interface NodeView {
   code: CodeRef | null
   gaps: Gap[]
   children: NodeView[]
+  /** One entry for each "exception" event of the span, in the same order. */
+  exceptions: ExceptionView[]
+}
+
+/** A request from the page to another origin on this computer: its server steps are in a trace of their own. */
+export interface OtherOriginRequest {
+  origin: string
+  method: string | null
+  path: string | null
+  statusCode: number | null
 }
 
 export interface TraceSummary {
@@ -64,6 +99,7 @@ export interface TraceSummary {
   hasError: boolean
   spanCount: number
   sampling: string
+  otherOrigin: OtherOriginRequest | null
 }
 
 export interface ExplainLine {

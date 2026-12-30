@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { NodeView, TraceView } from '../src/api/types'
 import { Inspector } from '../src/components/Inspector'
-import { failure, heuristic, info, success } from './support'
+import { failure, heuristic, info, otherOrigin, stubCollector, success } from './support'
 
 const all = (nodes: NodeView[]): NodeView[] => nodes.flatMap(n => [n, ...all(n.children)])
 const byKind = (view: TraceView, kind: string) => all(view.roots).find(n => n.kind === kind)!
@@ -37,15 +37,67 @@ describe('inspector', () => {
     expect(onSelect).toHaveBeenCalledWith(byKind(success, 'handler').span.spanId)
   })
 
-  it('shows recorded exceptions with their stack trace', () => {
+  it('shows the frames of a recorded exception, the line that threw first', async () => {
+    const calls = stubCollector()
     const handler = byKind(failure, 'handler')
     render(<Inspector view={failure} spanId={handler.span.spanId} info={info} dark={false} onSelect={() => {}} />)
 
     const exception = screen.getByRole('region', { name: 'Exception' })
     expect(within(exception).getByText('System.InvalidOperationException')).toBeInTheDocument()
     expect(within(exception).getByText('Out of stock: SKU-42')).toBeInTheDocument()
-    expect(within(exception).getByText(/at Fixture\.Stock\.Reserve/)).toBeInTheDocument()
+    const frames = within(within(exception).getByRole('list', { name: 'Stack frames' })).getAllByRole('button')
+    expect(frames.map(f => f.textContent)).toEqual(['Stock.Reserveapp/Stock.cs:9', 'Orders.LoadAsyncapp/Fixture.cs:15'])
+    expect(frames.map(f => f.getAttribute('aria-pressed'))).toEqual(['true', 'false'])
+    expect(within(exception).getByText(/at Fixture\.Stock\.Reserve/).closest('details')).not.toHaveAttribute('open')
+
+    expect(await screen.findByText('Thrown here')).toBeInTheDocument()
+    expect(await screen.findByTestId('monaco')).toHaveAttribute('data-line', '9')
+
+    await userEvent.click(frames[1])
+    expect(await screen.findByText('Called from here')).toBeInTheDocument()
+    expect(calls.at(-1)!.url).toContain('&exception=0&frame=1')
+  })
+
+  it('names a line that called into a library, and keeps the method of the step reachable', async () => {
+    stubCollector()
+    const handler = byKind(failure, 'handler')
+    const guard = { ...handler, exceptions: [{ frames: [{ ...handler.exceptions[0].frames[0], thrown: false }] }] }
+    render(<Inspector view={{ ...failure, roots: [guard] }} spanId={handler.span.spanId} info={info} dark={false} onSelect={() => {}} />)
+
+    expect(await screen.findByText('Thrown in a call from this line')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /Orders\.LoadAsync.*the method of this step/ }))
+    expect(await screen.findByText('Executed method')).toBeInTheDocument()
+  })
+
+  it('an exception without own frames shows the raw stack trace', () => {
+    const handler = byKind(failure, 'handler')
+    const none = { ...handler, code: null, exceptions: [{ frames: [] }] }
+    render(<Inspector view={{ ...failure, roots: [none] }} spanId={handler.span.spanId} info={info} dark={false} onSelect={() => {}} />)
+
+    const exception = screen.getByRole('region', { name: 'Exception' })
+    expect(within(exception).getByText(/at Fixture\.Stock\.Reserve/).closest('details')).toBeNull()
     expect(within(exception).getByText(/appear only as frames in this recorded stack trace/)).toBeInTheDocument()
+    expect(within(exception).queryByRole('button')).toBeNull()
+  })
+
+  it('a method that the stack trace names did run', () => {
+    const endpoint = byKind(heuristic, 'endpoint')
+    const ran = { ...endpoint, code: { ...endpoint.code!, evidence: 'stack', place: 'Program.cs:30' }, span: { ...endpoint.span, name: 'handler Program (lambda)' } }
+    render(<Inspector view={{ ...heuristic, roots: [ran] }} spanId={endpoint.span.spanId} info={info} dark={false} onSelect={() => {}} />)
+
+    expect(screen.getByText('Ran: the stack trace names it.')).toBeInTheDocument()
+    expect(screen.getByText('route → Program.cs:30')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'handler Program.cs:30' })).toBeInTheDocument()
+  })
+
+  it('a request to another origin says where its server steps are', () => {
+    const request = byKind(otherOrigin, 'browser-request')
+    render(<Inspector view={otherOrigin} spanId={request.span.spanId} info={info} dark={false} onSelect={() => {}} />)
+
+    const source = screen.getByRole('region', { name: 'Source' })
+    expect(source).toHaveTextContent('This request went to https://localhost:7042, another origin, so its server steps are a separate entry.')
+    expect(within(source).getByText("clickToHandler({ propagateTo: ['https://localhost:7042'] })").tagName).toBe('CODE')
+    expect(screen.queryByText('linked by timing')).toBeNull()
   })
 
   it('routing evidence is labelled as such, and a missing parent is named', () => {
@@ -97,7 +149,7 @@ describe('inspector', () => {
   it('keeps listing small uncovered-time gaps in the panel even when hidden in the tree', () => {
     const handler = byKind(success, 'handler')
     render(<Inspector view={success} spanId={handler.span.spanId} info={info} dark={false} onSelect={() => {}} />)
-    expect(within(screen.getByRole('region', { name: 'Visibility' })).getByText(/4\.0 ms of this span is not covered/)).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Visibility' })).getByText(/4\.0 ms were spent in this step itself/)).toBeInTheDocument()
   })
 
   it('orders sections with exception and source before facts, visibility, and attributes', () => {
