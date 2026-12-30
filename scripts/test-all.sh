@@ -14,6 +14,7 @@ step ".NET tests";            dotnet test
 step "release builds";        scripts/verify-release.sh
 step "packed tool";           scripts/verify-tool.sh
 step "third-party notices";   node scripts/generate-third-party-notices.mjs --check
+step "new app";               tests/new-app/run.sh
 step "demo starts and stops"; COLLECTOR_PORT=24318 API_PORT=25180 WEB_PORT=25181 DB_PORT=55435 scripts/demo.sh --check
 step "end to end";            tests/e2e/run.sh
 printf '\nAll checks passed.\n'
