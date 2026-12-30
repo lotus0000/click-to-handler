@@ -18,7 +18,7 @@ export function TopBar({ info, liveState, follow, onFollow, mode, onCycleMode }:
   const ThemeIcon = mode === 'dark' ? Moon : mode === 'light' ? Sun : Monitor
   return (
     <header className="flex h-12 shrink-0 items-center gap-3 border-b px-4">
-      <span className="font-semibold tracking-tight">CodeAtlas Live</span>
+      <span className="font-semibold tracking-tight">click-to-handler</span>
       <span role="status" aria-label="Live connection" className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <span
           aria-hidden

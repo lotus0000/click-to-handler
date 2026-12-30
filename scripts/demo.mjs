@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// The "Create Order" demo with real processes: Postgres in Docker (a dependency of the sample only — CodeAtlas needs
+// The "Create Order" demo with real processes: Postgres in Docker (a dependency of the sample only — click-to-handler needs
 // no Docker), the collector, MinimalApiSample and its React app. Ctrl+C stops everything.
 //
 //   node scripts/demo.mjs
-//   CODEATLAS_PUBLIC_BASE=https://code.example.com/absproxy node scripts/demo.mjs
+//   CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy node scripts/demo.mjs
 //   node scripts/demo.mjs --check
 
 import { execFile, spawn } from 'node:child_process'
@@ -31,18 +31,18 @@ function parseArgs(argv) {
     } else if (arg === '-h' || arg === '--help') {
       console.log(`Usage: node scripts/demo.mjs [--check]
 
-Starts the CodeAtlas Live demo (Postgres in Docker, the collector, MinimalApiSample, and its React app).
+Starts the click-to-handler demo (Postgres in Docker, the collector, MinimalApiSample, and its React app).
 Ctrl+C stops all started processes and the Postgres container.
 
 Options:
   --check    Start the demo, verify the endpoints and proxy, and stop cleanly.
 
 Environment variables:
-  COLLECTOR_PORT         Collector/viewer port (default: 4318)
-  API_PORT               Sample API port (default: 5180)
-  WEB_PORT               Sample web app port (default: 5181)
-  DB_PORT                Sample Postgres port (default: 55433)
-  CODEATLAS_PUBLIC_BASE  Optional proxy base URL (e.g. https://code.example.com/absproxy)`)
+  COLLECTOR_PORT                Collector/viewer port (default: 4318)
+  API_PORT                      Sample API port (default: 5180)
+  WEB_PORT                      Sample web app port (default: 5181)
+  DB_PORT                       Sample Postgres port (default: 55433)
+  CLICK_TO_HANDLER_PUBLIC_BASE  Optional proxy base URL (e.g. https://code.example.com/absproxy)`)
       process.exit(0)
     } else {
       fail(`unknown option "${arg}" (use --check or --help)`)
@@ -263,7 +263,7 @@ async function main() {
     seenPorts.set(port, name)
   }
 
-  const rawBase = (process.env.CODEATLAS_PUBLIC_BASE || '').replace(/\/+$/, '')
+  const rawBase = (process.env.CLICK_TO_HANDLER_PUBLIC_BASE || '').replace(/\/+$/, '')
   let webPublic = ''
   let webPath = '/'
   if (rawBase) {
@@ -275,7 +275,7 @@ async function main() {
       webPublic = `${rawBase}/${webPort}/`
       webPath = parsed.pathname.endsWith('/') ? parsed.pathname : `${parsed.pathname}/`
     } catch {
-      fail(`CODEATLAS_PUBLIC_BASE must be a valid http(s) URL (got "${rawBase}")`)
+      fail(`CLICK_TO_HANDLER_PUBLIC_BASE must be a valid http(s) URL (got "${rawBase}")`)
     }
   }
 
@@ -293,7 +293,7 @@ async function main() {
   const { signal } = shutdownController
   const activeChildren = new Set()
   const trackedPids = new Set()
-  const dbContainer = `codeatlas-demo-db-${dbPort}`
+  const dbContainer = `click-to-handler-demo-db-${dbPort}`
   let dbStarted = false
   let cleanupPromise = null
   let exitSignal = null
@@ -536,9 +536,9 @@ async function main() {
       'run', '-d', '--rm',
       '--name', dbContainer,
       '-p', `127.0.0.1:${dbPort}:5432`,
-      '-e', 'POSTGRES_USER=codeatlas',
-      '-e', 'POSTGRES_PASSWORD=codeatlas-demo',
-      '-e', 'POSTGRES_DB=codeatlas_demo',
+      '-e', 'POSTGRES_USER=click_to_handler',
+      '-e', 'POSTGRES_PASSWORD=click-to-handler-demo',
+      '-e', 'POSTGRES_DB=click_to_handler_demo',
       'postgres:18',
     ])
 
@@ -546,7 +546,7 @@ async function main() {
     for (let attempt = 0; attempt < 120; attempt++) {
       if (signal.aborted) throw new AbortError()
       try {
-        await runCapture(dockerBin, ['exec', dbContainer, 'psql', '-U', 'codeatlas', '-d', 'codeatlas_demo', '-c', 'select 1'])
+        await runCapture(dockerBin, ['exec', dbContainer, 'psql', '-U', 'click_to_handler', '-d', 'click_to_handler_demo', '-c', 'select 1'])
         dbReady = true
         break
       } catch (err) {
@@ -560,7 +560,7 @@ async function main() {
 
     // 5. Start the collector, sample API, and sample web app.
     const collectorArgs = [
-      'run', '--project', path.join(root, 'src', 'CodeAtlas.Collector'), '--',
+      'run', '--project', path.join(root, 'src', 'ClickToHandler.Collector'), '--',
       '--urls', `http://127.0.0.1:${collectorPort}`,
       '--source-root', path.join(root, 'samples'),
     ]
@@ -585,8 +585,8 @@ async function main() {
         ...baseEnv,
         ASPNETCORE_URLS: `http://127.0.0.1:${apiPort}`,
         ASPNETCORE_ENVIRONMENT: 'Development',
-        ConnectionStrings__Shop: `Host=127.0.0.1;Port=${dbPort};Database=codeatlas_demo;Username=codeatlas;Password=codeatlas-demo`,
-        CodeAtlas__Endpoint: `http://127.0.0.1:${collectorPort}/v1/traces`,
+        ConnectionStrings__Shop: `Host=127.0.0.1;Port=${dbPort};Database=click_to_handler_demo;Username=click_to_handler;Password=click-to-handler-demo`,
+        ClickToHandler__Endpoint: `http://127.0.0.1:${collectorPort}/v1/traces`,
       },
     })
     const webService = startService(path.join(logsDir, 'web.log'), process.execPath, [
@@ -597,7 +597,7 @@ async function main() {
         ...baseEnv,
         DEV_PUBLIC_URL: webPublic,
         SAMPLE_API: `http://127.0.0.1:${apiPort}`,
-        CODEATLAS_COLLECTOR: `http://127.0.0.1:${collectorPort}`,
+        CLICK_TO_HANDLER_COLLECTOR: `http://127.0.0.1:${collectorPort}`,
       },
     })
 
@@ -628,7 +628,7 @@ async function main() {
         throw new Error(`check failed: viewer returned HTTP ${viewerRes.status}`)
       }
 
-      const traceRes = await fetch(`http://127.0.0.1:${webPort}${webPath}codeatlas/v1/traces`, {
+      const traceRes = await fetch(`http://127.0.0.1:${webPort}${webPath}click-to-handler/v1/traces`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: '{"resourceSpans":[]}',

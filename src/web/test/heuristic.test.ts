@@ -17,17 +17,17 @@ describe('heuristic correlation', () => {
 
   it('links a plain fetch after a click and marks it heuristic', async () => {
     current = start()
-    button('<button data-codeatlas="Quick order">Order</button>').click()
+    button('<button data-click-to-handler="Quick order">Order</button>').click()
 
     await fetch('/api/orders', { method: 'POST' })
 
     const [interaction] = named(current.spans(), 'interaction: Quick order')
     const [client] = named(current.spans(), 'POST /api/orders')
-    expect(interaction.attributes['codeatlas.correlation']).toBe('heuristic')
-    expect(interaction.attributes['codeatlas.interaction.label_source']).toBe('data-codeatlas')
-    expect(interaction.attributes['codeatlas.interaction.event']).toBe('click')
+    expect(interaction.attributes['click_to_handler.correlation']).toBe('heuristic')
+    expect(interaction.attributes['click_to_handler.interaction.label_source']).toBe('data-click-to-handler')
+    expect(interaction.attributes['click_to_handler.interaction.event']).toBe('click')
     expect(parentId(client)).toBe(interaction.spanContext().spanId)
-    expect(client.attributes['codeatlas.correlation']).toBe('heuristic')
+    expect(client.attributes['click_to_handler.correlation']).toBe('heuristic')
     expect(traceparent(current.calls[0])).toContain(interaction.spanContext().traceId)
   })
 
@@ -106,7 +106,7 @@ describe('heuristic correlation', () => {
     await fetch('/api/orders/1', { method: 'DELETE' })
 
     const [interaction] = named(current.spans(), 'interaction: Delete order')
-    expect(interaction.attributes['codeatlas.interaction.label_source']).toBe('aria-label')
+    expect(interaction.attributes['click_to_handler.interaction.label_source']).toBe('aria-label')
   })
 
   it('labels come from markup in priority order', async () => {
@@ -122,7 +122,7 @@ describe('heuristic correlation', () => {
       button(html).dispatchEvent(new MouseEvent('click', { bubbles: true }))
       await fetch('/api/x')
       const [interaction] = named(current.spans(), `interaction: ${label}`)
-      expect(interaction.attributes['codeatlas.interaction.label_source']).toBe(source)
+      expect(interaction.attributes['click_to_handler.interaction.label_source']).toBe(source)
     }
   })
 
@@ -147,7 +147,7 @@ describe('heuristic correlation', () => {
     form.requestSubmit()
     await fetch('/api/login', { method: 'POST' })
 
-    const sources = current.spans().filter(s => s.name.startsWith('interaction: ')).map(s => [s.name, s.attributes['codeatlas.interaction.event']])
+    const sources = current.spans().filter(s => s.name.startsWith('interaction: ')).map(s => [s.name, s.attributes['click_to_handler.interaction.event']])
     expect(sources).toEqual([['interaction: Sign in', 'submit'], ['interaction: form login', 'submit']])
   })
 })

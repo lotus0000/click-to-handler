@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 const root = fileURLToPath(new URL('..', import.meta.url))
 
 describe('production build', () => {
-  it('contains the app but no CodeAtlas runtime, OpenTelemetry or collector path', async () => {
+  it('contains the app but no click-to-handler runtime, OpenTelemetry or collector path', async () => {
     const outDir = mkdtempSync(join(tmpdir(), 'sample-web-'))
     // Vitest sets NODE_ENV=test, which would keep import.meta.env.DEV branches; a real build has production.
     const nodeEnv = process.env.NODE_ENV
@@ -22,6 +22,6 @@ describe('production build', () => {
     const js = readdirSync(join(outDir, 'assets')).filter(f => f.endsWith('.js')).map(f => readFileSync(join(outDir, 'assets', f), 'utf8')).join('\n')
 
     expect(js).toContain('Create Order')
-    expect(js).not.toMatch(/traceparent|codeatlas-web|interaction: |codeatlas\/v1/)
+    expect(js).not.toMatch(/traceparent|click-to-handler-web|interaction: |click-to-handler\/v1/)
   }, 60_000)
 })

@@ -15,8 +15,8 @@ describe('app', () => {
 
     await waitFor(() => expect(within(activity()).getByText(`${summaries.length} traces`)).toBeInTheDocument())
     await waitFor(() => expect(within(header()).getByText('Refresh')).toBeInTheDocument())
-    expect(screen.getByText('CodeAtlas Live')).toBeInTheDocument()
-    expect(await screen.findByText('v0.1.0')).toBeInTheDocument()
+    expect(screen.getByText('click-to-handler')).toBeInTheDocument()
+    expect(await screen.findByText('v0.2.0')).toBeInTheDocument()
     expect(row('Refresh')).toHaveAttribute('aria-current', 'true')
   })
 

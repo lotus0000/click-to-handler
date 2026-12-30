@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('./fixtures/app', import.meta.url))
 const src = fileURLToPath(new URL('../src', import.meta.url))
 
 async function bundle(entry: 'index.html' | 'control.html'): Promise<string> {
-  const outDir = mkdtempSync(join(tmpdir(), 'codeatlas-web-bundle-'))
+  const outDir = mkdtempSync(join(tmpdir(), 'click-to-handler-web-bundle-'))
   // Vitest sets NODE_ENV=test, which would make Vite keep import.meta.env.DEV branches; a real `vite build` has production.
   const nodeEnv = process.env.NODE_ENV
   process.env.NODE_ENV = 'production'
@@ -22,8 +22,8 @@ async function bundle(entry: 'index.html' | 'control.html'): Promise<string> {
       logLevel: 'silent',
       resolve: {
         alias: [
-          { find: /^@codeatlas\/web\/runtime$/, replacement: join(src, 'runtime.ts') },
-          { find: /^@codeatlas\/web$/, replacement: join(src, 'index.ts') },
+          { find: /^click-to-handler\/runtime$/, replacement: join(src, 'runtime.ts') },
+          { find: /^click-to-handler$/, replacement: join(src, 'index.ts') },
         ],
       },
       build: { outDir, emptyOutDir: true, rollupOptions: { input: join(root, entry) } },
@@ -36,7 +36,7 @@ async function bundle(entry: 'index.html' | 'control.html'): Promise<string> {
 }
 
 // Strings that only the runtime contains: OpenTelemetry's header name, our tracer name, the collector port.
-const runtimeMarkers = /traceparent|codeatlas-web|4318|interaction: /
+const runtimeMarkers = /traceparent|click-to-handler-web|4318|interaction: /
 
 describe('production builds', () => {
   it('contain no runtime, no OpenTelemetry and no collector URL', async () => {

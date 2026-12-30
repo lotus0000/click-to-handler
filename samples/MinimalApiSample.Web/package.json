@@ -8,7 +8,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@codeatlas/web": "file:../../src/web",
+    "click-to-handler": "file:../../src/web",
     "axios": "1.20.0",
     "react": "19.3.0",
     "react-dom": "19.3.0"

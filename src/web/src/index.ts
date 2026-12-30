@@ -1,4 +1,4 @@
-// The part of CodeAtlas that app code imports. Without the development runtime it is plain fetch / plain Axios,
+// The part of click-to-handler that app code imports. Without the development runtime it is plain fetch / plain Axios,
 // so it is safe (and tiny) in production bundles.
 import { currentRuntime, type AxiosLikeConfig, type InteractionHandle } from './registry.js'
 
@@ -9,7 +9,7 @@ export interface Interaction {
   /** fetch that carries this interaction's trace context. Without the runtime it is plain fetch. */
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
   /** Pass as (or spread into) the config of a request made with an instance given to instrumentAxios. */
-  axiosConfig(): { codeatlas?: InteractionHandle }
+  axiosConfig(): { clickToHandler?: InteractionHandle }
 }
 
 /**
@@ -22,7 +22,7 @@ export async function trackInteraction<T>(name: string, fn: (ix: Interaction) =>
 
   const handle = runtime.startInteraction(name)
   try {
-    const result = await fn({ name, fetch: (input, init) => runtime.fetch(handle, input, init), axiosConfig: () => ({ codeatlas: handle }) })
+    const result = await fn({ name, fetch: (input, init) => runtime.fetch(handle, input, init), axiosConfig: () => ({ clickToHandler: handle }) })
     runtime.endInteraction(handle)
     return result
   } catch (error) {
@@ -38,7 +38,7 @@ type Interceptors = {
   response: { use(onFulfilled: Callback, onRejected?: Callback): unknown }
 }
 
-/** The part of an Axios instance CodeAtlas needs; a real `AxiosInstance` fits. */
+/** The part of an Axios instance click-to-handler needs; a real `AxiosInstance` fits. */
 export interface AxiosLikeInstance {
   interceptors: Interceptors
 }

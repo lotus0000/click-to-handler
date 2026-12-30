@@ -118,10 +118,10 @@
 }
 
 /* Monaco decorations: the verified declaration range and the PDB's executable lines. */
-.ca-declaration {
+.cth-declaration {
   background: color-mix(in oklab, var(--executed) 10%, transparent);
 }
-.ca-executable {
+.cth-executable {
   background: var(--executed);
   border-radius: 9999px;
   width: 6px !important;
@@ -129,7 +129,7 @@
   margin: 6px 0 0 8px;
 }
 
-.ca-tree-row {
+.cth-tree-row {
   content-visibility: auto;
   contain-intrinsic-size: auto 28px;
 }

@@ -68,7 +68,7 @@ try {
       name,
       kind,
       service: 'bench-api',
-      scope: 'CodeAtlas.Components',
+      scope: 'ClickToHandler.Components',
       startUnixNano: String(EPOCH + BigInt(startMs) * 1_000_000n),
       endUnixNano: String(EPOCH + BigInt(endMs) * 1_000_000n),
       durationMs: endMs - startMs,
@@ -76,7 +76,7 @@ try {
       statusMessage: null,
       attributes: attrs,
       events: [],
-      resource: { 'service.name': 'bench-api', 'codeatlas.sampling': 'codeatlas' },
+      resource: { 'service.name': 'bench-api', 'click_to_handler.sampling': 'click-to-handler' },
     }
   }
 
@@ -98,13 +98,13 @@ try {
     const db2 = makeNode(makeSpan(t, '0000000000000007', '0000000000000005', 'UPDATE products', 'client', 16, 26, { 'db.system.name': 'postgresql' }), 'database')
     const db3 = makeNode(makeSpan(t, '0000000000000008', '0000000000000005', 'INSERT orders', 'client', 28, 42, { 'db.system.name': 'postgresql' }), 'database')
     const handler = makeNode(
-      makeSpan(t, '0000000000000005', '0000000000000004', 'handler OrderEndpoints.CreateOrder', 'internal', 4, 45, { 'codeatlas.component': 'handler' }),
+      makeSpan(t, '0000000000000005', '0000000000000004', 'handler OrderEndpoints.CreateOrder', 'internal', 4, 45, { 'click_to_handler.component': 'handler' }),
       'handler',
       [db1, db2, db3],
       { code: { assembly: '/app/App.dll', mvid: 'm', token: 1, function: 'OrderEndpoints.CreateOrder', evidence: 'executed' } },
     )
     const endpoint = makeNode(
-      makeSpan(t, '0000000000000004', '0000000000000003', 'endpoint POST /api/orders', 'internal', 3, 46, { 'codeatlas.component': 'endpoint' }),
+      makeSpan(t, '0000000000000004', '0000000000000003', 'endpoint POST /api/orders', 'internal', 3, 46, { 'click_to_handler.component': 'endpoint' }),
       'endpoint',
       [handler],
       { code: { assembly: '/app/App.dll', mvid: 'm', token: 1, function: 'OrderEndpoints.CreateOrder', evidence: 'routing' } },
@@ -121,7 +121,7 @@ try {
       { correlation: 'explicit' },
     )
     const ix = makeNode(
-      makeSpan(t, '0000000000000001', null, 'interaction: Create Order', 'internal', 0, 50, { 'codeatlas.interaction.name': 'Create Order' }),
+      makeSpan(t, '0000000000000001', null, 'interaction: Create Order', 'internal', 0, 50, { 'click_to_handler.interaction.name': 'Create Order' }),
       'interaction',
       [fetchNode],
       { correlation: 'explicit' },
@@ -138,7 +138,7 @@ try {
         statusCode: 201,
         hasError: false,
         spanCount: 8,
-        sampling: 'codeatlas',
+        sampling: 'click-to-handler',
       },
       roots: [ix],
       truncated: false,
@@ -170,7 +170,7 @@ try {
       summary: {
         traceId: t, startUnixNano: child.span.startUnixNano, durationMs: count * 2 + 10,
         interaction: null, correlation: null, method: 'POST', route: '/api/deep', statusCode: 200,
-        hasError: false, spanCount: count, sampling: 'codeatlas',
+        hasError: false, spanCount: count, sampling: 'click-to-handler',
       },
       roots: [child],
       truncated: false,
@@ -203,7 +203,7 @@ try {
       summary: {
         traceId: t, startUnixNano: root.span.startUnixNano, durationMs: count * 2 + 100,
         interaction: null, correlation: null, method: 'POST', route: '/api/batch', statusCode: 200,
-        hasError: false, spanCount: count, sampling: 'codeatlas',
+        hasError: false, spanCount: count, sampling: 'click-to-handler',
       },
       roots: [root],
       truncated: false,
@@ -223,7 +223,7 @@ try {
       statusCode: i % 20 === 0 ? 500 : 200,
       hasError: i % 20 === 0,
       spanCount: 20,
-      sampling: 'codeatlas',
+      sampling: 'click-to-handler',
     }))
   }
 
@@ -284,7 +284,7 @@ try {
     }
   }
 
-  if (!jsonOnly) console.log('=== CodeAtlas Viewer Benchmarks ===')
+  if (!jsonOnly) console.log('=== click-to-handler Viewer Benchmarks ===')
 
   const emptySet = new Set()
   const deep2kLeafId = (2000).toString(16).padStart(16, '0')

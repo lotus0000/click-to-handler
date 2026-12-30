@@ -3,11 +3,11 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>CodeAtlas Live</title>
+    <title>click-to-handler</title>
     <script>
       // Apply the remembered theme before the first paint (same rule as src/theme.ts).
       try {
-        var m = localStorage.getItem('codeatlas.theme')
+        var m = localStorage.getItem('click_to_handler.theme')
         if (m === 'dark' || (m !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark')
       } catch (e) {}
     </script>

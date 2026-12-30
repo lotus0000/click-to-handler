@@ -1,11 +1,11 @@
 import { InMemorySpanExporter, type ReadableSpan } from '@opentelemetry/sdk-trace-base'
 import { vi } from 'vitest'
-import { initCodeAtlas, type CodeAtlasOptions } from '../src/runtime'
+import { initClickToHandler, type ClickToHandlerOptions } from '../src/runtime'
 
 export type Call = { url: string; method: string; headers: Headers; body: unknown }
 
 /** Installs a fake network as window.fetch, then the runtime with an in-memory exporter. */
-export function start(options: Partial<CodeAtlasOptions> = {}) {
+export function start(options: Partial<ClickToHandlerOptions> = {}) {
   const calls: Call[] = []
   const fake = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = input instanceof Request ? input : undefined
@@ -21,7 +21,7 @@ export function start(options: Partial<CodeAtlasOptions> = {}) {
   })
   window.fetch = fake as typeof fetch
   const exporter = new InMemorySpanExporter()
-  const handle = initCodeAtlas({ collectorUrl: 'http://localhost:4318/v1/traces', serviceName: 'test-web', exporter, ...options })
+  const handle = initClickToHandler({ collectorUrl: 'http://localhost:4318/v1/traces', serviceName: 'test-web', exporter, ...options })
   return {
     calls,
     fake,

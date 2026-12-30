@@ -116,7 +116,7 @@ const TreeRow = memo(function TreeRow({ row, total, selected, collapsed, onToggl
       aria-expanded={row.hasChildren ? !collapsed : undefined}
       onClick={() => onSelect(spanId)}
       onKeyDown={onKeyDown}
-      className={cn(columns, 'ca-tree-row cursor-pointer items-start px-4 py-1 text-sm outline-none hover:bg-accent/60 focus-visible:bg-accent', selected && 'bg-accent')}
+      className={cn(columns, 'cth-tree-row cursor-pointer items-start px-4 py-1 text-sm outline-none hover:bg-accent/60 focus-visible:bg-accent', selected && 'bg-accent')}
     >
       <div className="min-w-0 overflow-hidden" style={{ paddingLeft: Math.min(row.depth, MAX_INDENT_LEVELS) * INDENT_PX }}>
         <div className={cn('flex min-w-0 items-center gap-1.5', heuristic && 'border-l border-dashed border-heuristic pl-1.5')}>
