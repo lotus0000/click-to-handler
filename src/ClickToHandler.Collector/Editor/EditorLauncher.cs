@@ -23,6 +23,12 @@ public sealed class EditorLauncher
     public TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(10);
     public bool Available => Kind != "none" && Executable is not null && File.Exists(Executable);
 
+    /// <summary>One line for start-up when the editor that was asked for cannot be found; otherwise null.</summary>
+    internal static string? Warning(CollectorOptions options, EditorLauncher editor) =>
+        editor.Available || editor.Kind == "none" || (options.EditorKind == "auto" && options.EditorCommand is not { Length: > 0 })
+            ? null
+            : $"Editor: \"{(options.EditorCommand is { Length: > 0 } command ? command : options.EditorKind)}\" was not found, so \"Open in editor\" is off. Everything else works, also \"Copy path:line\".";
+
     public static EditorLauncher From(CollectorOptions options, int timeoutSeconds = 10) =>
         From(options, Environment.GetEnvironmentVariable("PATH"), Environment.GetEnvironmentVariable("PATHEXT"), OperatingSystem.IsWindows(), timeoutSeconds);
 

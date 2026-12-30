@@ -305,6 +305,23 @@ public sealed class EditorTests : IDisposable
     }
 
     [Theory]
+    [InlineData("ClickToHandler:Editor:Kind", "nosuch", "Editor: \"nosuch\" was not found, so \"Open in editor\" is off. Everything else works, also \"Copy path:line\".")]
+    [InlineData("ClickToHandler:Editor:Kind", "codium", null)]
+    [InlineData("ClickToHandler:Editor:Kind", "none", null)]
+    [InlineData("ClickToHandler:Editor:Kind", "auto", null)]
+    [InlineData("ClickToHandler:Editor:Command", "/no/such/editor", "Editor: \"/no/such/editor\" was not found, so \"Open in editor\" is off. Everything else works, also \"Copy path:line\".")]
+    public void An_editor_that_was_asked_for_and_is_missing_is_named_at_start(string key, string value, string? expected)
+    {
+        var bin = Path.Combine(_root, "warning-bin");
+        Directory.CreateDirectory(bin);
+        File.WriteAllText(Path.Combine(bin, "codium"), "");
+        var options = CollectorOptions.From(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { [key] = value }).Build(), _root);
+
+        Assert.Equal(expected, Editor.EditorLauncher.Warning(options, Editor.EditorLauncher.From(options, bin, pathExt: null, windows: false)));
+    }
+
+    [Theory]
     [InlineData(@"C:\bin\code.cmd", @"C:\repo\OrderEndpoints.cs", true)]
     [InlineData(@"C:\bin\Code.exe", @"C:\repo\a&b.cs", true)]
     [InlineData("/usr/bin/code.cmd", "/repo/a&b.cs", false)]
