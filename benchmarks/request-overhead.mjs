@@ -126,14 +126,17 @@ try {
     ...(syncCommitOff ? ['-c', 'synchronous_commit=off'] : []),
   ], { stdio: 'ignore' })
 
-  for (let i = 0; i < 80; i++) {
+  let pgReady = false
+  for (let i = 0; i < 240; i++) {
     try {
       execFileSync('docker', ['exec', '-e', 'PGPASSWORD=postgres', containerName, 'psql', '-h', '127.0.0.1', '-U', 'postgres', '-d', 'shop', '-c', 'SELECT 1'], { stdio: 'ignore' })
+      pgReady = true
       break
     } catch {
       await sleep(250)
     }
   }
+  if (!pgReady) throw new Error(`Postgres did not become ready on 127.0.0.1:${pgPort}`)
 
   const sampleDll = path.join(repoRoot, 'samples/MinimalApiSample/bin/Debug/net10.0/MinimalApiSample.dll')
   const collectorDll = path.join(repoRoot, 'src/ClickToHandler.Collector/bin/Release/net10.0/ClickToHandler.Collector.dll')
