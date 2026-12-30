@@ -14,7 +14,7 @@ What click-to-handler does not do, by design, and the known minor issues deferre
 | Tags that the app's own instrumentation adds (other than headers, client address and `enduser.*`) are exported. | click-to-handler cannot know which custom tags are sensitive. |
 | Database tracing is Npgsql only. | MVP scope. |
 | In Development, an exception handled by the developer exception page gives a server span with status 500 but no "unhandled" flag; the exception is on the endpoint/action/handler span. | The page handles it inside the pipeline. |
-| A request that starts within 1 s of a click or submit, without `trackInteraction`, is linked to that click by timing. A follow-up or polling request can be linked too. | It is a heuristic; the viewer marks those links "heuristic" (spec §6.2). Use `trackInteraction` for proof. |
+| A request (`fetch` or `XMLHttpRequest`, including plain Axios) that starts within 1 s of a click or submit, without `trackInteraction`, is linked to that click by timing. Clicks count on buttons, links, `summary`, checkboxes, radios, submit and button inputs, elements with the roles `button`, `link`, `tab`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `option`, `switch`, `checkbox`, and `radio`, and everything with `data-click-to-handler`; other clickable elements (for example a `<tr onClick>`) need `data-click-to-handler`. A follow-up or polling request can be linked too. | It is a heuristic; the viewer marks those links "heuristic". Use `trackInteraction` for proof. |
 | Interaction labels may use button or link text. | Readable labels; `textLabels: false` falls back to the tag name. Typed values are never read. |
 | Work outside a request (start-up, background services) appears as separate root traces without an interaction. | There is no request to attach it to. |
 | The samples' database spans need Docker for Postgres; click-to-handler itself does not. | Npgsql is the MVP's only database instrumentation. |
@@ -44,13 +44,12 @@ is unchanged; the host stop flushes queued spans.
 | Issue | Impact | Safe to defer? |
 |---|---|---|
 | The PDB path recorded in an assembly is not checked against the source roots before it is read. | A crafted DLL already inside a root could make the collector read (not return) a PDB elsewhere, or hang on a FIFO. | Yes (needs a hostile file inside your own source root) |
-| Source-root matching is case-sensitive. | On Windows/macOS a casing or drive-letter difference between the PDB path and `--source-root` gives a false "outside the roots" refusal. | Yes on Linux; **fix before Windows use** |
+| Source-root matching is case-sensitive on macOS and Linux (Windows is case-insensitive). | On a case-insensitive macOS APFS volume, a casing difference between the PDB path and `--source-root` can give a false "outside the roots" refusal. | Yes |
 | Deterministic builds (PathMap `/_/…`) are refused as "outside the source roots" without a hint. | Confusing message. | Yes |
-| Port already in use (4318 is the standard OTLP port, e.g. Jaeger) ends with an exception dump instead of a hint to use `--urls`. | Confusing start-up failure. | Yes |
 | After a non-zero editor exit, stderr is read without a timeout. | A grandchild process holding the pipe could hang that one request. | Yes |
 | The store caps span count and string length, not span names, event counts or array lengths; limits ≤ 0 are not validated. | Memory use from unusual but local input. | Yes |
 | The session token comparison is not constant-time. | Negligible on loopback. | Yes |
-| On Windows, `code.cmd` / `rider.cmd` run through cmd.exe, which interprets `&` and `%` in arguments. | A source path containing those characters could be misparsed by cmd.exe. | Yes; prefer `.exe` editors on Windows (documented in Plan 5) |
+| On Windows, `.cmd` / `.bat` editor launchers (such as `code.cmd`) run through `cmd.exe`, so click-to-handler refuses to launch them when a source path contains `& | < > ^ % " !` or a line break and tells you to copy the path instead. | Clicking Open on such a path shows a copy-path message rather than launching the editor. | Yes; pass an `.exe` launcher with `--editor-command` (e.g. `Code.exe`, `rider64.exe`) if your workspace paths contain those characters |
 
 ## Browser package: deferred minor issues (Plan 3 final review)
 
@@ -58,10 +57,9 @@ is unchanged; the host stop flushes queued spans.
 |---|---|---|
 | The patched `fetch` can throw synchronously (invalid header names, malformed URL right after a click) where native `fetch` returns a rejected promise. | A `fetch(...).catch(...)` chain sees an uncaught exception instead, only while click-to-handler runs. | Yes (development only, unusual input) |
 | On a form submit with a submitter, the form's own `data-click-to-handler` / name / id is ignored. | An icon-only submit button gives the label `button` instead of the form's annotation. | Yes (label only) |
-| Clicks on elements that are not buttons/links (e.g. a `<tr onClick>`) neither start nor clear a heuristic interaction. | A request from such a click within `windowMs` of a button click is attributed to that button. | Yes (heuristic, marked as such) |
+| Clicks on elements other than buttons, links, `summary`, checkboxes, radios, submit/button inputs, ARIA roles (`button`, `link`, `tab`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `option`, `switch`, `checkbox`, `radio`), or elements with `data-click-to-handler` (for example a `<tr onClick>`) neither start nor clear a heuristic interaction. | A request from such a click within `windowMs` of an earlier click is attributed to that earlier click unless `data-click-to-handler` is added. | Yes (heuristic, marked as such) |
 | Relative URLs resolve against `location.href`, not `document.baseURI`. | With `<base href>`, the recorded path or allow-list decision can differ from the real request. | Yes (rare in SPAs) |
 | An old handle's `shutdown()` after a re-init also unregisters the newer runtime; a second `shutdown()` shuts the provider down twice. | Tracing stops after unusual HMR/StrictMode sequences until reload. | Yes |
-| `pack-local.sh` does not clean `src/web/dist` before building. | Files from renamed or removed sources could ship in the local tarball. | Yes (local feed only) |
 | When the app has wrapped `fetch`, the runtime adds a hidden same-origin `<iframe>` to get a native fetch for OTLP exports. | One extra hidden element under `<html>` in development. | By design |
 
 ## Viewer: deferred minor issues (Plan 4 final review)
