@@ -43,7 +43,8 @@
       "gaps": [
         {
           "kind": "uncovered-time",
-          "message": "3.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran."
+          "message": "3.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+          "ms": 3
         }
       ],
       "children": [
@@ -79,7 +80,8 @@
           "gaps": [
             {
               "kind": "uncovered-time",
-              "message": "3.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran."
+              "message": "3.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+              "ms": 3
             }
           ],
           "children": [
@@ -116,7 +118,8 @@
               "gaps": [
                 {
                   "kind": "uncovered-time",
-                  "message": "2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran."
+                  "message": "2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+                  "ms": 2
                 }
               ],
               "children": [
@@ -161,7 +164,8 @@
                   "gaps": [
                     {
                       "kind": "uncovered-time",
-                      "message": "2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran."
+                      "message": "2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+                      "ms": 2
                     }
                   ],
                   "children": [
@@ -206,7 +210,8 @@
                       "gaps": [
                         {
                           "kind": "uncovered-time",
-                          "message": "4.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran."
+                          "message": "4.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+                          "ms": 4
                         }
                       ],
                       "children": [
@@ -306,7 +311,8 @@
                           "gaps": [
                             {
                               "kind": "no-server-span",
-                              "message": "No server span received for this request. The backend may not be instrumented, the span may be sampled out, or its export was delayed or failed."
+                              "message": "No server span received for this request. The backend may not be instrumented, the span may be sampled out, or its export was delayed or failed.",
+                              "ms": null
                             }
                           ],
                           "children": []

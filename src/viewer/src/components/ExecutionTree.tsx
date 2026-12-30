@@ -6,7 +6,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { formatMs } from '@/model/time'
 import { rows, spansWithRecordedMethodBelow, traceBounds, treeSpanName, type Row } from '@/model/tree'
-import { CorrelationBadge, GapChip, KindTag, RoutingChip } from './badges'
+import { CorrelationBadge, GapChip, gapShownInTree, KindTag, RoutingChip } from './badges'
 
 // Indentation stops growing here so deep chains keep room for names; the real depth is shown instead.
 const MAX_INDENT_LEVELS = 12
@@ -54,6 +54,7 @@ export function ExecutionTree({ view, selected, onSelect, slowMs }: {
               key={row.node.span.spanId}
               row={row}
               total={total}
+              totalMs={bounds.totalMs}
               selected={row.node.span.spanId === selected}
               collapsed={collapsed.has(row.node.span.spanId)}
               showRoute={row.node.code?.evidence === 'routing' && !(row.node.kind === 'endpoint' && withRecordedMethod.has(row.node.span.spanId))}
@@ -90,9 +91,10 @@ function Legend() {
   )
 }
 
-const TreeRow = memo(function TreeRow({ row, total, selected, collapsed, showRoute, onToggle, onSelect }: {
+const TreeRow = memo(function TreeRow({ row, total, totalMs, selected, collapsed, showRoute, onToggle, onSelect }: {
   row: Row
   total: number
+  totalMs: number
   selected: boolean
   collapsed: boolean
   showRoute: boolean
@@ -102,6 +104,7 @@ const TreeRow = memo(function TreeRow({ row, total, selected, collapsed, showRou
   const { node } = row
   const spanId = node.span.spanId
   const heuristic = node.correlation === 'heuristic'
+  const visibleGaps = node.gaps.length > 0 ? node.gaps.filter(gap => gapShownInTree(gap, totalMs)) : node.gaps
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault()
@@ -151,9 +154,9 @@ const TreeRow = memo(function TreeRow({ row, total, selected, collapsed, showRou
             </Badge>
           )}
         </div>
-        {node.gaps.length > 0 && (
+        {visibleGaps.length > 0 && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-5">
-            {node.gaps.map(gap => <GapChip key={gap.kind} gap={gap} />)}
+            {visibleGaps.map(gap => <GapChip key={gap.kind} gap={gap} />)}
           </div>
         )}
       </div>

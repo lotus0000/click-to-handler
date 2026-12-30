@@ -80,13 +80,19 @@ describe('execution tree', () => {
     expect(onSelect.mock.calls.map(c => c[0])).toEqual([items()[5].dataset.spanId, items()[6].dataset.spanId])
   })
 
-  it('shows heuristic links and every gap exactly as the collector worded it', () => {
+  it('shows heuristic links and important gaps with full wording', () => {
     render(<ExecutionTree view={heuristic} selected={null} onSelect={() => {}} slowMs={200} />)
 
     const all = (nodes: NodeView[]): NodeView[] => nodes.flatMap(n => [n, ...all(n.children)])
     const gaps = all(heuristic.roots).flatMap(n => n.gaps)
     expect(gaps.map(g => g.kind)).toEqual(expect.arrayContaining(['missing-parent', 'no-server-span', 'handler-not-recorded']))
-    for (const gap of gaps) expect(screen.getAllByText(gap.message).length).toBeGreaterThan(0)
+    for (const gap of gaps) {
+      if (gap.kind === 'uncovered-time' && (gap.ms == null || gap.ms * 5 < heuristic.summary.durationMs)) {
+        expect(screen.queryByText(gap.message)).toBeNull()
+      } else {
+        expect(screen.getAllByText(gap.message).length).toBeGreaterThan(0)
+      }
+    }
     expect(screen.getAllByText('heuristic').length).toBeGreaterThanOrEqual(3)
   })
 
@@ -97,7 +103,45 @@ describe('execution tree', () => {
     const gap = all(heuristic.roots).flatMap(n => n.gaps).find(g => g.kind === 'handler-not-recorded')!
     const label = screen.getByText('handler not recorded')
     expect(label.closest('[title]')).toHaveAttribute('title', gap.message)
-    expect(screen.getAllByText('time not covered').length).toBeGreaterThan(0)
+    // In heuristic (30 ms total), only endpoint's 8.0 ms uncovered-time is >= 20% (6.0 ms); 3.0 ms and 2.0 ms are hidden.
+    expect(screen.getByText('8.0 ms not recorded')).toBeInTheDocument()
+    expect(screen.queryByText('3.0 ms not recorded')).toBeNull()
+    expect(screen.queryByText('2.0 ms not recorded')).toBeNull()
+  })
+
+  it('shows uncovered time in the tree only when it is at least 20% of the trace, with the ms value', () => {
+    const root = success.roots[0]
+    const baseStart = BigInt('1700000000000000000')
+    const trace100: TraceView = {
+      ...success,
+      summary: { ...success.summary, durationMs: 100 },
+      roots: [{
+        ...root,
+        span: { ...root.span, spanId: 'r1', startUnixNano: String(baseStart), endUnixNano: String(baseStart + 100_000_000n), durationMs: 100 },
+        gaps: [{ kind: 'uncovered-time', message: '19.9 ms not covered.', ms: 19.9 }],
+        children: [
+          {
+            ...root.children[0],
+            span: { ...root.children[0].span, spanId: 'c1', startUnixNano: String(baseStart), endUnixNano: String(baseStart + 50_000_000n), durationMs: 50 },
+            gaps: [{ kind: 'uncovered-time', message: '20.0 ms not covered.', ms: 20.0 }],
+            children: [],
+          },
+          {
+            ...root.children[0],
+            span: { ...root.children[0].span, spanId: 'c2', startUnixNano: String(baseStart + 50_000_000n), endUnixNano: String(baseStart + 100_000_000n), durationMs: 50 },
+            gaps: [{ kind: 'uncovered-time', message: '31.7 ms not covered.', ms: 31.7 }],
+            children: [],
+          },
+        ],
+      }],
+    }
+
+    render(<ExecutionTree view={trace100} selected={null} onSelect={() => {}} slowMs={200} />)
+
+    expect(screen.queryByText('19.9 ms not recorded')).toBeNull()
+    expect(screen.getByText('20.0 ms not recorded')).toBeInTheDocument()
+    const big = screen.getByText('31.7 ms not recorded')
+    expect(big.closest('span[title]')).toHaveAttribute('title', '31.7 ms not covered.')
   })
 
   it('renders warning gaps in yellow with a triangle and normal gaps in muted text without a triangle', () => {
@@ -125,7 +169,7 @@ describe('execution tree', () => {
 
     const normalChips = [
       screen.getByText('handler not recorded').closest('span[title]')!,
-      screen.getAllByText('time not covered')[0].closest('span[title]')!,
+      screen.getByText('8.0 ms not recorded').closest('span[title]')!,
     ]
     for (const chip of normalChips) {
       expect(chip).toHaveClass('text-muted-foreground')

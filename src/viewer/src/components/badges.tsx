@@ -2,6 +2,7 @@ import { TriangleAlert } from 'lucide-react'
 import type { Gap, TraceSummary } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { statusTone } from '@/model/activity'
+import { formatMs } from '@/model/time'
 import { cn } from '@/lib/utils'
 
 /** "Shop.OrderEndpoints.Create" → "OrderEndpoints.Create". */
@@ -57,6 +58,12 @@ const normalGapKinds = new Set(['uncovered-time', 'handler-not-recorded'])
 /** Gaps the user may have to fix (yellow with triangle); uncovered-time and handler-not-recorded are normal. */
 export const isWarningGap = (kind: string) => !normalGapKinds.has(kind)
 
+/** In the tree, uncovered-time is shown only when it is at least 20% of the whole trace; other gaps always show. */
+export function gapShownInTree(gap: Gap, totalMs: number): boolean {
+  if (gap.kind !== 'uncovered-time') return true
+  return gap.ms != null && totalMs > 0 && gap.ms * 5 >= totalMs
+}
+
 export function GapNote({ gap }: { gap: Gap }) {
   if (!isWarningGap(gap.kind)) {
     return (
@@ -86,7 +93,9 @@ const gapLabels: Record<string, string> = {
 
 /** Compact form for the tree: a short label; the collector's full wording is the tooltip and is read by screen readers. */
 export function GapChip({ gap }: { gap: Gap }) {
-  const label = gapLabels[gap.kind] ?? gap.kind
+  const label = gap.kind === 'uncovered-time' && gap.ms != null
+    ? `${formatMs(gap.ms)} not recorded`
+    : (gapLabels[gap.kind] ?? gap.kind)
   if (!isWarningGap(gap.kind)) {
     return (
       <span title={gap.message} className="inline-flex items-center text-[11px] text-muted-foreground">

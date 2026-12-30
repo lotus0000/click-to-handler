@@ -88,6 +88,7 @@ public class AnalyzerTests
         var gap = Assert.Single(Assert.Single(view.Roots).Gaps);
         Assert.Equal("missing-parent", gap.Kind);
         Assert.Equal("Parent span not received yet: it may still be in an export batch, sampled out, or its export failed.", gap.Message);
+        Assert.Null(gap.Ms);
     }
 
     [Fact]
@@ -98,6 +99,7 @@ public class AnalyzerTests
         var handler = All(view.Roots).Single(n => n.Kind == "handler");
         var gap = Assert.Single(handler.Gaps);
         Assert.Equal("uncovered-time", gap.Kind);
+        Assert.Equal(22.0, gap.Ms);
         Assert.Equal("22.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.", gap.Message);
     }
 
@@ -110,6 +112,7 @@ public class AnalyzerTests
         Assert.Empty(TraceAnalyzer.Analyze(T, spans, false, justEnded).Roots[0].Gaps);
         var gap = Assert.Single(TraceAnalyzer.Analyze(T, spans, false, Later).Roots[0].Gaps);
         Assert.Equal("No server span received for this request. The backend may not be instrumented, the span may be sampled out, or its export was delayed or failed.", gap.Message);
+        Assert.Null(gap.Ms);
     }
 
     [Fact]
@@ -126,7 +129,7 @@ public class AnalyzerTests
         var view = TraceAnalyzer.Analyze(T, CreateOrder(withHandler: false), false, Later);
 
         var endpoint = All(view.Roots).Single(n => n.Kind == "endpoint");
-        Assert.Contains(endpoint.Gaps, g => g.Kind == "handler-not-recorded" && g.Message.StartsWith("The handler's execution was not recorded"));
+        Assert.Contains(endpoint.Gaps, g => g.Kind == "handler-not-recorded" && g.Ms is null && g.Message.StartsWith("The handler's execution was not recorded"));
     }
 
     [Fact]
@@ -142,6 +145,7 @@ public class AnalyzerTests
 
         Assert.Equal(["self", "a", "b"], view.Roots.Select(r => r.Span.Name).Order().ToList().OrderBy(n => n == "self" ? 0 : n == "a" ? 1 : 2));
         Assert.All(view.Roots, r => Assert.Contains(r.Gaps, g => g.Kind == "parent-cycle"
+            && g.Ms is null
             && g.Message == "This span's parent links form a cycle, so where it belongs in the tree is unknown."));
         var below = Assert.Single(view.Roots.Single(r => r.Span.Name == "a").Children);
         Assert.Equal("below a", below.Span.Name);
@@ -318,7 +322,7 @@ public class AnalyzerTests
             if (kind is "browser-request" or "http-client" && !Descendants(kids).Any(k => k.Kind == "server") && nowNanos > span.EndUnixNano + 5_000_000_000UL)
                 gaps.Add(new("no-server-span", TraceAnalyzer.NoServerSpan));
             if (kids.Count > 0 && Uncovered(span, kids) is var ms and >= 1)
-                gaps.Add(new("uncovered-time", $"{ms.ToString("0.0", CultureInfo.InvariantCulture)} ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran."));
+                gaps.Add(new("uncovered-time", $"{ms.ToString("0.0", CultureInfo.InvariantCulture)} ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.", ms));
             var a = span.Attributes;
             CodeRef? code = a.GetValueOrDefault("click_to_handler.code.token") is long token
                 ? new CodeRef(a.GetValueOrDefault("click_to_handler.code.assembly_path") as string ?? "", a.GetValueOrDefault("click_to_handler.code.mvid") as string ?? "", token, a.GetValueOrDefault("click_to_handler.code.function") as string ?? "", a.GetValueOrDefault("click_to_handler.code.evidence") as string ?? "executed")

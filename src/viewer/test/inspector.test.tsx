@@ -94,6 +94,12 @@ describe('inspector', () => {
     expect(warnNote.querySelector('.sr-only')).toHaveTextContent('Not visible:')
   })
 
+  it('keeps listing small uncovered-time gaps in the panel even when hidden in the tree', () => {
+    const handler = byKind(success, 'handler')
+    render(<Inspector view={success} spanId={handler.span.spanId} info={info} dark={false} onSelect={() => {}} />)
+    expect(within(screen.getByRole('region', { name: 'Visibility' })).getByText(/4\.0 ms of this span is not covered/)).toBeInTheDocument()
+  })
+
   it('a span with a method identity shows its source panel', async () => {
     const { stubApi, sourceFound } = await import('./support')
     stubApi({ 'api/source?': sourceFound })
