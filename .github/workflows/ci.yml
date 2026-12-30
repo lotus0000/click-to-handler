@@ -104,10 +104,7 @@ jobs:
         run: dotnet build
 
       - name: Run .NET tests without Docker
-        run: >-
-          dotnet test --
-          --filter-not-class ClickToHandler.AspNetCore.Tests.DatabaseSpanTests
-          --filter-not-class Samples.Tests.MinimalApiSampleTests
+        run: dotnet test -- --filter-not-trait Needs=Docker
 
       - name: Pack packages
         run: scripts/pack-local.sh

@@ -120,7 +120,6 @@ public class AddClickToHandlerTests
 
         var runtime = app.App.Services.GetRequiredService<ClickToHandlerRuntime>();
         Assert.False(runtime.AppHasTracing);
-        Assert.True(runtime.WrapperSpansEnabled);
     }
 
     [Fact]
@@ -130,7 +129,6 @@ public class AddClickToHandlerTests
 
         var runtime = app.App.Services.GetRequiredService<ClickToHandlerRuntime>();
         Assert.True(runtime.AppHasTracing);
-        Assert.False(runtime.WrapperSpansEnabled);
     }
 
     [Fact]

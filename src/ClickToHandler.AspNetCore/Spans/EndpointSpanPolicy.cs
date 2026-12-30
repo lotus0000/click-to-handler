@@ -21,7 +21,7 @@ internal sealed class EndpointSpanPolicy(ClickToHandlerRuntime runtime) : Matche
 
     public Task ApplyAsync(HttpContext httpContext, CandidateSet candidates)
     {
-        if (!runtime.WrapperSpansEnabled) return Task.CompletedTask;
+        if (runtime.DisabledReason is not null) return Task.CompletedTask;
         for (var i = 0; i < candidates.Count; i++)
         {
             if (!candidates.IsValidCandidate(i) || candidates[i].Endpoint is not RouteEndpoint { RequestDelegate: not null } endpoint) continue;
@@ -30,23 +30,21 @@ internal sealed class EndpointSpanPolicy(ClickToHandlerRuntime runtime) : Matche
         return Task.CompletedTask;
     }
 
-    private static RouteEndpoint Wrap(RouteEndpoint endpoint)
+    private RouteEndpoint Wrap(RouteEndpoint endpoint)
     {
         var inner = endpoint.RequestDelegate!;
         var spanName = $"endpoint {endpoint.DisplayName}";
         var identity = MethodIdentity.For(MethodIdentity.HandlerOf(endpoint));
         return new RouteEndpoint(async context =>
         {
-            using var activity = ClickToHandlerDiagnostics.Source.StartActivity(spanName);
-            activity?.SetTag("click_to_handler.component", "endpoint");
-            MethodIdentity.Tag(activity, identity, Evidence.Routing);
+            using var step = runtime.StartStep(spanName, "endpoint", identity, Evidence.Routing);
             try
             {
                 await inner(context);
             }
             catch (Exception e)
             {
-                ClickToHandlerDiagnostics.Fail(activity, e);
+                step?.Fail(e);
                 throw;
             }
         }, endpoint.RoutePattern, endpoint.Order, endpoint.Metadata, endpoint.DisplayName);

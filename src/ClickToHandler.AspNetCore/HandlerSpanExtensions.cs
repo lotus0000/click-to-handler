@@ -23,17 +23,14 @@ public static class HandlerSpanExtensions
             var spanName = identity?.HandlerSpanName ?? $"handler {MethodIdentity.ReadableNames(method.DeclaringType?.FullName ?? method.DeclaringType?.Name, method.Name).Short}";
             return async context =>
             {
-                if (!runtime.WrapperSpansEnabled) return await next(context);
-                using var activity = ClickToHandlerDiagnostics.Source.StartActivity(spanName);
-                activity?.SetTag("click_to_handler.component", "handler");
-                MethodIdentity.Tag(activity, identity, Evidence.Executed);
+                using var step = runtime.StartStep(spanName, "handler", identity, Evidence.Executed);
                 try
                 {
                     return await next(context);
                 }
                 catch (Exception e)
                 {
-                    ClickToHandlerDiagnostics.Fail(activity, e);
+                    step?.Fail(e);
                     throw;
                 }
             };

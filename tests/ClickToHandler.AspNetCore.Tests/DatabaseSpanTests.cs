@@ -8,7 +8,8 @@ using Npgsql;
 
 namespace ClickToHandler.AspNetCore.Tests;
 
-public class DatabaseSpanTests(PostgresFixture db) : IClassFixture<PostgresFixture>
+[Collection(PostgresCollection.Name)]
+public class DatabaseSpanTests(PostgresFixture db)
 {
     private Task<TestApp> StartAsync(bool keepDb = false) => TestApp.StartAsync(
         app => app.MapGet("/products/{sku}", async (string sku, NpgsqlDataSource data) =>

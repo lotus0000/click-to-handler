@@ -6,6 +6,7 @@ using Npgsql;
 
 namespace Samples.Tests;
 
+[Trait("Needs", "Docker")]
 public sealed class MinimalApiSampleTests(PostgresFixture postgres) : IClassFixture<PostgresFixture>
 {
     private WebApplicationFactory<OrderService> Start() => new WebApplicationFactory<OrderService>().WithWebHostBuilder(b => b

@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using ClickToHandler.AspNetCore.Tests.Support;
-using ClickToHandler.AspNetCore.Tracing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
@@ -20,6 +19,7 @@ namespace ClickToHandler.AspNetCore.Tests;
 public class CoexistenceTests
 {
     private static readonly ActivitySource AppSource = new("App.Work");
+    private static readonly ActivitySource Npgsql = new("Npgsql"); // the app does not trace it
 
     public enum AppSampling { Everything, Nothing, ParentBased }
 
@@ -57,7 +57,7 @@ public class CoexistenceTests
         _ => new ParentBasedSampler(new AlwaysOffSampler()),
     };
 
-    private static async Task<Observation> RunAsync(AppSampling sampling, bool withClickToHandler, Action<ClickToHandlerOptions>? options = null)
+    private static async Task<Observation> RunAsync(AppSampling sampling, bool withClickToHandler)
     {
         var exported = new List<Activity>();
         var counters = new Counters();
@@ -67,16 +67,25 @@ public class CoexistenceTests
         var app = await TestApp.StartAsync(
             a =>
             {
-                a.MapGet("/work", async (IHttpClientFactory factory) =>
+                void Observe()
                 {
-                    using (AppSource.StartActivity("app-work")) { }
                     var current = Activity.Current;
                     inside.Enqueue(current is null
                         ? "none"
                         : $"{current.Source.Name}|{current.DisplayName}|recorded={current.Recorded}|alldata={current.IsAllDataRequested}|tags={current.TagObjects.Count()}");
-                    using var response = await factory.CreateClient().GetAsync($"{stub.Url}/downstream");
+                }
+                a.MapGet("/work", async (IHttpClientFactory factory) =>
+                {
+                    using (AppSource.StartActivity("app-work")) { }
+                    Observe();
+                    using (AppSource.StartActivity("app-around"))
+                    {
+                        using (Npgsql.StartActivity("query", ActivityKind.Client)) { }
+                        Observe();
+                        using var response = await factory.CreateClient().GetAsync($"{stub.Url}/downstream");
+                    }
                     return "ok";
-                });
+                }).WithClickToHandlerSpan();
                 a.MapGet("/fail", (Func<string>)(() => throw new InvalidOperationException("app failure")));
             },
             b =>
@@ -98,7 +107,6 @@ public class CoexistenceTests
                     .AddProcessor(new CountingProcessor(counters))
                     .AddInMemoryExporter(exported));
             },
-            options,
             addClickToHandler: withClickToHandler);
         app.App.Lifetime.ApplicationStopped.Register(stub.Dispose);
 
@@ -171,22 +179,8 @@ public class CoexistenceTests
         var servers = run.App.Sink.Spans.Where(s => s.Scope == "Microsoft.AspNetCore" && s.Span.Kind == Span.Types.SpanKind.Server).ToList();
         Assert.Equal(expectedRequests, servers.Count);
         Assert.All(servers, s => Assert.Equal("app", s.Resource.Attributes.Single(a => a.Key == "click_to_handler.sampling").Value.StringValue));
-        Assert.Contains(run.Logs.Messages, m => m.StartsWith("Warning") && m.Contains("follows your app's sampling"));
-    }
-
-    [Fact]
-    public async Task Opted_in_wrapper_spans_never_change_the_apps_sampling_or_callbacks()
-    {
-        var without = await RunAsync(AppSampling.ParentBased, withClickToHandler: false);
-        await without.App.DisposeAsync();
-        var with = await RunAsync(AppSampling.ParentBased, withClickToHandler: true, o => o.WrapperSpansBesideAppTracing = true);
-        await using var _ = with.App;
-
-        Assert.True(with.App.App.Services.GetRequiredService<ClickToHandlerRuntime>().WrapperSpansEnabled);
-        Assert.Equal(without.Calls, with.Calls);
-        Assert.Equal(without.Downstream, with.Downstream);
-        // Wrapper spans exist only inside requests the app records.
-        Assert.Equal(3, with.App.Sink.Spans.Count(s => (string?)s.Attr("click_to_handler.component") == "endpoint"));
+        Assert.Equal(expectedRequests, run.App.Sink.Spans.Count(s => (string?)s.Attr("click_to_handler.component") == "endpoint"));
+        Assert.Contains(run.Logs.Messages, m => m.StartsWith("Information") && m.Contains("OpenTelemetry sampler records"));
     }
 
     [Fact]

@@ -1,6 +1,6 @@
-using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using ClickToHandler.AspNetCore.Tracing;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
 
@@ -24,17 +24,14 @@ internal static class MethodIdentity
     public static CachedMethodIdentity? For(MethodInfo? method) =>
         method is null ? null : Cache.GetValue(method, Build);
 
-    public static void Tag(Activity? activity, MethodInfo? method, Evidence evidence) =>
-        Tag(activity, For(method), evidence);
-
-    public static void Tag(Activity? activity, CachedMethodIdentity? identity, Evidence evidence)
+    public static void Tag(Step step, CachedMethodIdentity? identity, Evidence evidence)
     {
-        if (activity is null || identity is null) return;
-        activity.SetTag("click_to_handler.code.function", identity.Function);
-        activity.SetTag("click_to_handler.code.mvid", identity.Mvid);
-        activity.SetTag("click_to_handler.code.token", identity.Token);
-        activity.SetTag("click_to_handler.code.assembly_path", identity.AssemblyPath);
-        activity.SetTag("click_to_handler.code.evidence", evidence == Evidence.Executed ? "executed" : "routing");
+        if (identity is null) return;
+        step.SetTag("click_to_handler.code.function", identity.Function);
+        step.SetTag("click_to_handler.code.mvid", identity.Mvid);
+        step.SetTag("click_to_handler.code.token", identity.Token);
+        step.SetTag("click_to_handler.code.assembly_path", identity.AssemblyPath);
+        step.SetTag("click_to_handler.code.evidence", evidence == Evidence.Executed ? "executed" : "routing");
     }
 
     public static MethodInfo? HandlerOf(Endpoint endpoint) =>
