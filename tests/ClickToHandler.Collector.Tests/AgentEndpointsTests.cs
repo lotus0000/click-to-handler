@@ -118,6 +118,25 @@ public class AgentEndpointsTests
     }
 
     [Fact]
+    public async Task Latest_drops_the_no_click_note_if_the_click_arrives_during_the_quiet_wait()
+    {
+        await using var host = await CollectorHost.StartAsync();
+        var trace = Order(1);
+        var exports = trace.Exports().ToList();
+        foreach (var ex in exports.Where(e => e.ResourceSpans[0].ScopeSpans[0].Scope.Name != "click-to-handler-web"))
+            (await TestOtlp.PostAsync(host.Client, ex)).EnsureSuccessStatusCode();
+
+        var answer = host.Client.GetStringAsync("api/agent/traces/latest");
+        await Task.Delay(300);
+        foreach (var ex in exports.Where(e => e.ResourceSpans[0].ScopeSpans[0].Scope.Name == "click-to-handler-web"))
+            (await TestOtlp.PostAsync(host.Client, ex)).EnsureSuccessStatusCode();
+
+        var text = await answer;
+        Assert.DoesNotContain("No click has been recorded", text);
+        Assert.StartsWith("\"Create Order\" → POST /api/orders", text);
+    }
+
+    [Fact]
     public async Task Latest_waits_until_the_trace_is_quiet()
     {
         await using var host = await CollectorHost.StartAsync();

@@ -41,9 +41,10 @@ internal static partial class TraceText
     /// <summary>What was asked for, e.g. "POST /api/orders". Also what the "contains" filter looks at, next to the label.</summary>
     public static string Subject(TraceSummary summary, IReadOnlyList<SpanRecord> spans)
     {
-        if (summary.Method is not null) return $"{summary.Method} {summary.Route ?? "(route not recorded)"}";
+        if (summary.Method is not null && summary.Route is not null) return $"{summary.Method} {summary.Route}";
+        if (First(spans, "server") is { } server) return RequestName(server);
         if (First(spans, "browser-request") is { } request) return RequestName(request);
-        if (First(spans, "server") is { } server) return server.Name;
+        if (summary.Method is not null) return $"{summary.Method} (route not recorded)";
         SpanRecord? first = null;
         foreach (var span in spans)
             if (first is null || span.StartUnixNano < first.StartUnixNano) first = span;
@@ -53,7 +54,9 @@ internal static partial class TraceText
     public static bool Matches(TraceSummary summary, IReadOnlyList<SpanRecord> spans, string? contains) =>
         string.IsNullOrWhiteSpace(contains)
         || summary.Interaction?.Contains(contains, StringComparison.OrdinalIgnoreCase) == true
-        || Subject(summary, spans).Contains(contains, StringComparison.OrdinalIgnoreCase);
+        || Subject(summary, spans).Contains(contains, StringComparison.OrdinalIgnoreCase)
+        || spans.Any(s => TraceAnalyzer.KindOf(s) is "server" or "browser-request"
+            && RequestName(s).Contains(contains, StringComparison.OrdinalIgnoreCase));
 
     public static string Trace(TraceView view, TextContext context, string? note = null)
     {
@@ -272,20 +275,17 @@ internal static partial class TraceText
     {
         var lines = new List<StepLine>();
         var notShown = 0;
-        var stack = new Stack<(int Index, int Count, double TotalMs, int Depth)>();
+        var stack = new Stack<(int Index, int Count, double TotalMs, int HiddenChildren, int Depth)>();
         PushRuns(tree.Roots, 0);
         while (stack.Count > 0)
         {
-            var (index, count, totalMs, depth) = stack.Pop();
+            var (index, count, totalMs, hiddenChildren, depth) = stack.Pop();
             var line = tree.Labels[index];
             if (count > 1)
             {
                 line += $" ×{Count(count)}, {Duration(totalMs)} together";
-                if (tree.Children[index].Count > 0)
-                {
-                    line += ", the first one in detail";
-                    notShown += (tree.Sizes[index] - 1) * (count - 1);
-                }
+                if (tree.Children[index].Count > 0) line += ", the first one in detail";
+                notShown += hiddenChildren;
             }
             else if (tree.Nodes[index].Kind != "interaction")
             {
@@ -294,46 +294,80 @@ internal static partial class TraceText
             if (tree.Nodes[index].Kind == "server" && tree.Services > 1) line += $", service {Clean(tree.Nodes[index].Span.Service)}";
             if (tree.Failed[index]) line += ", failed";
             line += tree.StepPlace(index);
-            lines.Add(new(depth, line, tree.Failed[index] || tree.FailedBelow[index], count));
+            lines.Add(new(depth, line, tree.HasFailure(index), count));
             PushRuns(tree.Children[index], depth + 1);
         }
 
-        // Failed steps and the steps above them always stay; the rest fills up in order, so no step loses its parent.
-        var free = MaxStepLines - lines.Count(l => l.Keep);
         text.Add("Steps");
-        foreach (var line in lines)
-        {
-            if (line.Keep || free-- > 0) text.Add(new string(' ', 2 + 2 * Math.Min(line.Depth, MaxIndent)) + line.Text);
-            else notShown += line.Steps;
-        }
+        notShown += EmitStepLines(text, lines);
         if (notShown > 0)
         {
             text.Add($"  … {Count(notShown)} more step{(notShown == 1 ? " is" : "s are")} not shown. All of them: {context.Viewer}");
             text.AddRange(view.Explanation.Where(l => l.Kind is "database" or "slowest").Select(l => "  " + Clean(l.Text)));
         }
 
-        // Neighbours that are the same and have no failure inside become one entry from the third on.
+        // Neighbours that are the same become one entry from the third on: either none has a failure, or all failed with no children.
         void PushRuns(List<int> siblings, int depth)
         {
             var end = siblings.Count;
             while (end > 0)
             {
                 var start = end - 1;
-                if (!tree.HasFailure(siblings[start]))
-                    while (start > 0 && !tree.HasFailure(siblings[start - 1]) && tree.Same(siblings[start - 1], siblings[end - 1])) start--;
+                var last = siblings[start];
+                if (!tree.HasFailure(last))
+                    while (start > 0 && !tree.HasFailure(siblings[start - 1]) && tree.Same(siblings[start - 1], last)) start--;
+                else if (tree.Failed[last] && tree.Children[last].Count == 0)
+                    while (start > 0 && tree.Failed[siblings[start - 1]] && tree.Children[siblings[start - 1]].Count == 0 && tree.Same(siblings[start - 1], last)) start--;
+
                 if (end - start >= 3)
                 {
                     var total = 0.0;
-                    for (var i = start; i < end; i++) total += tree.Nodes[siblings[i]].Span.DurationMs;
-                    stack.Push((siblings[start], end - start, total, depth));
+                    var hiddenChildren = 0;
+                    for (var i = start; i < end; i++)
+                    {
+                        total += tree.Nodes[siblings[i]].Span.DurationMs;
+                        if (i > start) hiddenChildren += tree.Sizes[siblings[i]] - 1;
+                    }
+                    stack.Push((siblings[start], end - start, total, hiddenChildren, depth));
                 }
                 else
                 {
-                    for (var i = end - 1; i >= start; i--) stack.Push((siblings[i], 1, 0, depth));
+                    for (var i = end - 1; i >= start; i--) stack.Push((siblings[i], 1, 0, 0, depth));
                 }
                 end = start;
             }
         }
+    }
+
+    private static int EmitStepLines(List<string> text, List<StepLine> lines)
+    {
+        var kept = lines.Count(l => l.Keep);
+        var dropped = 0;
+        if (kept <= MaxStepLines)
+        {
+            // Failed steps and the steps above them always stay; the rest fills up in order, so no step loses its parent.
+            var free = MaxStepLines - kept;
+            foreach (var line in lines)
+            {
+                if (line.Keep || free-- > 0) text.Add(Indent(line));
+                else dropped += line.Steps;
+            }
+            return dropped;
+        }
+
+        // More lines have to stay than fit: keep the first half and the last half of them and count the rest as not shown.
+        var head = MaxStepLines / 2;
+        var tailStart = kept - (MaxStepLines - head);
+        var seenKept = 0;
+        foreach (var line in lines)
+        {
+            if (line.Keep && (seenKept < head || seenKept >= tailStart)) text.Add(Indent(line));
+            else dropped += line.Steps;
+            if (line.Keep) seenKept++;
+        }
+        return dropped;
+
+        static string Indent(StepLine line) => new string(' ', 2 + 2 * Math.Min(line.Depth, MaxIndent)) + line.Text;
     }
 
     // ---- what is missing
@@ -502,7 +536,7 @@ internal static partial class TraceText
 
         public bool HasFailure(int index) => Failed[index] || FailedBelow[index];
         public int Count(string kind) => Nodes.Count(n => n.Kind == kind);
-        public bool Same(int a, int b) => Nodes[a].Kind == Nodes[b].Kind && Labels[a] == Labels[b] && Nodes[a].Code == Nodes[b].Code;
+        public bool Same(int a, int b) => Nodes[a].Kind == Nodes[b].Kind && Nodes[a].Span.Service == Nodes[b].Span.Service && Labels[a] == Labels[b] && Nodes[a].Code == Nodes[b].Code;
 
         /// <summary>The nearest step with a method, from this step upwards in the same service; -1 if there is none.</summary>
         public int PlaceOf(int index)
