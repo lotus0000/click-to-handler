@@ -25,7 +25,7 @@
   --input: #e4e4e7;
   --ring: #a1a1aa;
   --radius: 0.5rem;
-  /* Evidence kinds (spec §7.2) and states. */
+  /* Evidence kinds and states. */
   --executed: #2563eb;
   --executed-soft: #dbeafe;
   --routing: #7c3aed;

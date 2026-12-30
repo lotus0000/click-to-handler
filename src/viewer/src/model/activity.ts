@@ -20,7 +20,7 @@ export function mergeSummaries(current: TraceSummary[], incoming: TraceSummary[]
 /** The collector fills method, route and status from the trace's server span. */
 export const hasServer = (s: TraceSummary) => s.method !== null || s.route !== null || s.statusCode !== null
 
-/** Follow mode shows the newest trace that reached the backend (spec §8). */
+/** Follow mode shows the newest trace that reached the backend. */
 export function followTarget(list: TraceSummary[]): string | null {
   return list.find(hasServer)?.traceId ?? null
 }

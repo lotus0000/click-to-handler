@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
 import { shortId } from '@/model/time'
 import { indexTree } from '@/model/tree'
 
-// The order of spec §8: entry point → executed code → database and HTTP → slowest → exceptions → visibility gaps.
+// Order: entry point → executed code → database and HTTP → slowest → exceptions → visibility gaps.
 const sections = [
   { title: 'Entry point', kinds: ['entry', 'request'] },
   { title: 'Executed code', kinds: ['executed'] },

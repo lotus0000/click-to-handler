@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging;
 
 namespace ClickToHandler.Collector.Tests;
 
-/// <summary>The real Plan 1 exporter talking to the real collector over HTTP.</summary>
+/// <summary>The app package's real exporter talking to the real collector over HTTP.</summary>
 public class RealExporterTests
 {
     [Fact]
