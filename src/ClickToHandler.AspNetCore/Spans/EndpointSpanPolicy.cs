@@ -32,21 +32,27 @@ internal sealed class EndpointSpanPolicy(ClickToHandlerRuntime runtime) : Matche
 
     private RouteEndpoint Wrap(RouteEndpoint endpoint)
     {
-        var inner = endpoint.RequestDelegate!;
-        var spanName = $"endpoint {endpoint.DisplayName}";
-        var identity = MethodIdentity.For(MethodIdentity.HandlerOf(endpoint));
-        return new RouteEndpoint(async context =>
-        {
-            using var step = runtime.StartStep(spanName, "endpoint", identity, Evidence.Routing);
-            try
-            {
-                await inner(context);
-            }
-            catch (Exception e)
-            {
-                step?.Fail(e);
-                throw;
-            }
-        }, endpoint.RoutePattern, endpoint.Order, endpoint.Metadata, endpoint.DisplayName);
+        var run = endpoint.RequestDelegate!;
+        if (endpoint.Metadata.GetMetadata<RequestDelegateStep>() is { } handler)
+            run = InStep(run, handler.Name, "handler", handler.Identity, Evidence.Executed);
+        run = InStep(run, $"endpoint {endpoint.DisplayName}", "endpoint", MethodIdentity.For(MethodIdentity.HandlerOf(endpoint)), Evidence.Routing);
+        return new RouteEndpoint(run, endpoint.RoutePattern, endpoint.Order, endpoint.Metadata, endpoint.DisplayName);
     }
+
+    private RequestDelegate InStep(RequestDelegate inner, string name, string component, CachedMethodIdentity? identity, Evidence evidence) => async context =>
+    {
+        using var step = runtime.StartStep(name, component, identity, evidence);
+        try
+        {
+            await inner(context);
+        }
+        catch (Exception e)
+        {
+            step?.Fail(e);
+            throw;
+        }
+    };
 }
+
+/// <summary>On an endpoint with <c>WithClickToHandlerSpan</c> whose handler is a plain <see cref="RequestDelegate"/>.</summary>
+internal sealed record RequestDelegateStep(string Name, CachedMethodIdentity? Identity);

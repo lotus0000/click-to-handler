@@ -108,7 +108,7 @@ public class SpanParentsTests
         {
             if (name == "other trace") Activity.Current = null;
             var kind = name switch { "server" => ActivityKind.Server, "own" or "other trace" => ActivityKind.Internal, _ => ActivityKind.Client };
-            var activity = _sources[name].StartActivity(name, kind, parent)!;
+            var activity = _sources[name].StartActivity(name == "server" ? SpanParents.RequestName : name, kind, parent)!;
             _ids[name] = activity.SpanId;
             return activity;
         }

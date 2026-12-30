@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
-using ClickToHandler.AspNetCore.Export;
 
 namespace ClickToHandler.AspNetCore.Tracing;
 
@@ -11,15 +10,20 @@ namespace ClickToHandler.AspNetCore.Tracing;
 internal sealed class SpanParents
 {
     public const string NpgsqlSource = "Npgsql";
-
-    private static readonly string[] Sources = [SpanSerializer.AspNetCoreSource, NpgsqlSource, "System.Net.Http"];
+    public const string HttpClientSource = "System.Net.Http";
+    public const string RequestName = "Microsoft.AspNetCore.Hosting.HttpRequestIn";
 
     // Beside the activity, like HttpFactsStore: other tracing in the app sees the activity too.
     private readonly ConditionalWeakTable<Activity, object> _parents = new();
 
-    public static bool IsObserved(ActivitySource source) => Sources.Contains(source.Name);
+    /// <summary>
+    /// A request, whichever source it comes from: ASP.NET Core uses the <see cref="ActivitySource"/> that is registered in
+    /// DI. When nobody records the request it can still create an activity, without a source, which no listener hears of.
+    /// </summary>
+    public static bool IsRequest(Activity activity) => activity.OperationName == RequestName && activity.Source.Name.Length > 0;
 
-    public static bool IsExported(Activity activity) => activity.IsAllDataRequested && IsObserved(activity.Source);
+    public static bool IsExported(Activity activity) =>
+        activity.IsAllDataRequested && (activity.Source.Name is NpgsqlSource or HttpClientSource || IsRequest(activity));
 
     public static Activity? NearestExported(Activity? activity)
     {

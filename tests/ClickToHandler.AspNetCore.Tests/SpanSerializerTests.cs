@@ -35,7 +35,7 @@ public class SpanSerializerTests
         ActivitySource.AddActivityListener(listener);
 
         Step? finished = null;
-        using (var server = request.StartActivity("request", ActivityKind.Server)!)
+        using (var server = request.StartActivity(SpanParents.RequestName, ActivityKind.Server)!)
         using (var step = Step.Start("handler A.B", s => finished = s)!)
         {
             step.SetTag("click_to_handler.component", "handler");
@@ -160,7 +160,7 @@ public class SpanSerializerTests
     [Fact]
     public void Unhandled_exceptions_mark_the_server_span_as_error()
     {
-        var activity = TestActivities.Finished(SpanSerializer.AspNetCoreSource, "in", ActivityKind.Server);
+        var activity = TestActivities.Finished(SpanSerializer.AspNetCoreSource, SpanParents.RequestName, ActivityKind.Server);
         _facts.Set(activity, new HttpFacts("GET", "/boom", 500, UnhandledException: true));
 
         var (_, span) = Serializer().Serialize(activity);
@@ -211,7 +211,7 @@ public class SpanSerializerTests
     [Fact]
     public void Header_and_personal_tags_are_dropped()
     {
-        var activity = TestActivities.Finished(SpanSerializer.AspNetCoreSource, "in", ActivityKind.Server, a =>
+        var activity = TestActivities.Finished(SpanSerializer.AspNetCoreSource, SpanParents.RequestName, ActivityKind.Server, a =>
         {
             a.SetTag("user_agent.original", "Agent-SECRET");
             a.SetTag("http.request.header.authorization", new[] { "Bearer SECRET" });
