@@ -21,8 +21,9 @@ public sealed class PostgresFixture : IAsyncLifetime
     public async ValueTask DisposeAsync() => await _container.DisposeAsync();
 }
 
-/// <summary>One database for all test classes that need one.</summary>
+/// <summary>One database for all test classes that need one. Systems without Docker leave them out by the trait.</summary>
 [CollectionDefinition(Name)]
+[Trait("Needs", "Docker")]
 public sealed class PostgresCollection : ICollectionFixture<PostgresFixture>
 {
     public const string Name = "Postgres";

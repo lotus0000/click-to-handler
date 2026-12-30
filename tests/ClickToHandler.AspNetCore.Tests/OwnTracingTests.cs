@@ -28,7 +28,7 @@ public class StockController(NpgsqlDataSource db) : ControllerBase
 [Collection(PostgresCollection.Name)]
 public class OwnTracingTests(PostgresFixture db)
 {
-    private static readonly ActivitySource AppSource = new("App.Work");
+    internal static readonly ActivitySource AppSource = new("App.Work");
 
     internal static async Task QueryAsync(NpgsqlDataSource data)
     {
@@ -71,7 +71,7 @@ public class OwnTracingTests(PostgresFixture db)
         return app;
     }
 
-    private static void AspireDefaults(TracerProviderBuilder t) =>
+    internal static void AspireDefaults(TracerProviderBuilder t) =>
         t.AddSource("App.Work", "System.Net.Http").AddAspNetCoreInstrumentation();
 
     // Without CONNECT: how many connections the pool opens for parallel calls is a matter of timing.
@@ -177,6 +177,32 @@ public class OwnTracingTests(PostgresFixture db)
         Assert.Empty(app.Sink.Spans);
     }
 
+    // Opening a connection runs code of the app (here a password provider, which usually asks a server for a token).
+    [Fact]
+    public async Task The_apps_activities_inside_the_opening_of_a_connection_are_unchanged()
+    {
+        async Task<List<string>> RunAsync(bool withClickToHandler)
+        {
+            var password = new NpgsqlConnectionStringBuilder(db.ConnectionString).Password!;
+            var builder = new NpgsqlDataSourceBuilder(db.ConnectionString) { ConnectionStringBuilder = { Password = null } };
+            string GetPassword()
+            {
+                using var own = AppSource.StartActivity("get token");
+                return password;
+            }
+            builder.UsePasswordProvider(_ => GetPassword(), (_, _) => new(GetPassword()));
+            return await OwnTracingWithoutDatabaseTests.ExportedByTheAppAsync(withClickToHandler, a => a.MapGet("/", QueryAsync), builder.Build());
+        }
+
+        var without = await RunAsync(withClickToHandler: false);
+        Assert.Contains("get token Recorded < GET /", without);
+        Assert.Equal(without, await RunAsync(withClickToHandler: true));
+    }
+}
+
+/// <summary>The part that needs no database, with a source that only has the name of Npgsql.</summary>
+public class OwnTracingWithoutDatabaseTests
+{
     private sealed class DropDatabaseCalls : Sampler
     {
         public override SamplingResult ShouldSample(in SamplingParameters p) =>
@@ -237,7 +263,7 @@ public class OwnTracingTests(PostgresFixture db)
         Assert.Single(await app.Sink.WaitForTraceAsync(traceId), s => s.Scope == "Npgsql");
     }
 
-    private static async Task<List<string>> ExportedByTheAppAsync(bool withClickToHandler, Action<WebApplication> map, NpgsqlDataSource? data = null)
+    internal static async Task<List<string>> ExportedByTheAppAsync(bool withClickToHandler, Action<WebApplication> map, NpgsqlDataSource? data = null)
     {
         var exported = new List<Activity>();
         await using var app = await TestApp.StartAsync(
@@ -245,7 +271,7 @@ public class OwnTracingTests(PostgresFixture db)
             b =>
             {
                 if (data is not null) b.Services.AddSingleton(_ => data);
-                b.Services.AddOpenTelemetry().WithTracing(t => { AspireDefaults(t); t.AddInMemoryExporter(exported); });
+                b.Services.AddOpenTelemetry().WithTracing(t => { OwnTracingTests.AspireDefaults(t); t.AddInMemoryExporter(exported); });
             },
             addClickToHandler: withClickToHandler);
         await app.SendAsync(HttpMethod.Get, "/");
@@ -253,28 +279,6 @@ public class OwnTracingTests(PostgresFixture db)
         lock (exported)
             return [.. exported.Select(a =>
                 $"{a.DisplayName} {a.ActivityTraceFlags} < {exported.FirstOrDefault(p => p.SpanId == a.ParentSpanId)?.DisplayName ?? "MISSING"}").Order()];
-    }
-
-    // Opening a connection runs code of the app (here a password provider, which usually asks a server for a token).
-    [Fact]
-    public async Task The_apps_activities_inside_the_opening_of_a_connection_are_unchanged()
-    {
-        async Task<List<string>> RunAsync(bool withClickToHandler)
-        {
-            var password = new NpgsqlConnectionStringBuilder(db.ConnectionString).Password!;
-            var builder = new NpgsqlDataSourceBuilder(db.ConnectionString) { ConnectionStringBuilder = { Password = null } };
-            string GetPassword()
-            {
-                using var own = AppSource.StartActivity("get token");
-                return password;
-            }
-            builder.UsePasswordProvider(_ => GetPassword(), (_, _) => new(GetPassword()));
-            return await ExportedByTheAppAsync(withClickToHandler, a => a.MapGet("/", QueryAsync), builder.Build());
-        }
-
-        var without = await RunAsync(withClickToHandler: false);
-        Assert.Contains("get token Recorded < GET /", without);
-        Assert.Equal(without, await RunAsync(withClickToHandler: true));
     }
 
     // Any other activity of the app that starts while a call is open cannot keep its parent, but is still sampled as before.
@@ -285,7 +289,7 @@ public class OwnTracingTests(PostgresFixture db)
         void Map(WebApplication a) => a.MapGet("/", () =>
         {
             using var call = npgsql.StartActivity("query", ActivityKind.Client);
-            using var own = AppSource.StartActivity("own");
+            using var own = OwnTracingTests.AppSource.StartActivity("own");
         });
 
         Assert.Contains("own Recorded < GET /", await ExportedByTheAppAsync(false, Map));
