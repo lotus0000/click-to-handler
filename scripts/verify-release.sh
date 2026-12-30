@@ -10,6 +10,7 @@ work="$(native_path "$(mktemp -d)")"
 trap 'rm -rf "$work" 2>/dev/null || true' EXIT
 
 "$root/scripts/pack-local.sh" > /dev/null
+version="$("$root/scripts/check-version.sh" --print)"
 export NUGET_PACKAGES="$work/packages"   # never reuse a stale cached package
 
 copy_fixture() {
@@ -30,23 +31,23 @@ EOF
 
 copy_fixture "$work/src-direct"
 for configuration in Debug Release; do
-  dotnet publish "$work/src-direct/ReleaseFixtureApp.csproj" -c "$configuration" -o "$work/$configuration" --nologo -v q > "$work/direct-$configuration.log" 2>&1
+  dotnet publish "$work/src-direct/ReleaseFixtureApp.csproj" -c "$configuration" -p:ClickToHandlerVersion="$version" -o "$work/$configuration" --nologo -v q > "$work/direct-$configuration.log" 2>&1
 done
 
 # Dockerfile pattern (fixed): dotnet restore -p:Configuration=Release && dotnet publish -c Release --no-restore
 copy_fixture "$work/src-docker-fixed"
-dotnet restore "$work/src-docker-fixed/ReleaseFixtureApp.csproj" -p:Configuration=Release --nologo -v q > /dev/null
-dotnet publish "$work/src-docker-fixed/ReleaseFixtureApp.csproj" -c Release --no-restore -o "$work/docker-fixed" --nologo -v q > "$work/docker-fixed.log" 2>&1
+dotnet restore "$work/src-docker-fixed/ReleaseFixtureApp.csproj" -p:Configuration=Release -p:ClickToHandlerVersion="$version" --nologo -v q > /dev/null
+dotnet publish "$work/src-docker-fixed/ReleaseFixtureApp.csproj" -c Release --no-restore -p:ClickToHandlerVersion="$version" -o "$work/docker-fixed" --nologo -v q > "$work/docker-fixed.log" 2>&1
 
 # Dockerfile pattern (plain): dotnet restore && dotnet publish -c Release --no-restore
 copy_fixture "$work/src-docker-plain"
-dotnet restore "$work/src-docker-plain/ReleaseFixtureApp.csproj" --nologo -v q > /dev/null
-dotnet publish "$work/src-docker-plain/ReleaseFixtureApp.csproj" -c Release --no-restore -o "$work/docker-plain" --nologo -v q > "$work/docker-plain.log" 2>&1
+dotnet restore "$work/src-docker-plain/ReleaseFixtureApp.csproj" -p:ClickToHandlerVersion="$version" --nologo -v q > /dev/null
+dotnet publish "$work/src-docker-plain/ReleaseFixtureApp.csproj" -c Release --no-restore -p:ClickToHandlerVersion="$version" -o "$work/docker-plain" --nologo -v q > "$work/docker-plain.log" 2>&1
 
 # Explicit opt-in outside Debug: ClickToHandlerEnabled=true compiles click-to-handler in without CTH001.
 copy_fixture "$work/src-optin"
-dotnet restore "$work/src-optin/ReleaseFixtureApp.csproj" --nologo -v q > /dev/null
-dotnet publish "$work/src-optin/ReleaseFixtureApp.csproj" -c Release --no-restore -p:ClickToHandlerEnabled=true -o "$work/optin" --nologo -v q > "$work/optin.log" 2>&1
+dotnet restore "$work/src-optin/ReleaseFixtureApp.csproj" -p:ClickToHandlerVersion="$version" --nologo -v q > /dev/null
+dotnet publish "$work/src-optin/ReleaseFixtureApp.csproj" -c Release --no-restore -p:ClickToHandlerVersion="$version" -p:ClickToHandlerEnabled=true -o "$work/optin" --nologo -v q > "$work/optin.log" 2>&1
 
 failed=0
 check() {

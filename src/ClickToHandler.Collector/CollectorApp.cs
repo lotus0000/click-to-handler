@@ -1,3 +1,4 @@
+using System.Reflection;
 using ClickToHandler.Collector.Api;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -9,8 +10,18 @@ namespace ClickToHandler.Collector;
 
 public static class CollectorApp
 {
-    public const string Version = "0.2.0";
+    public static readonly string Version = ReadVersion();
     public const string IngestCors = "otlp-ingest";
+
+    private static string ReadVersion()
+    {
+        var raw = typeof(CollectorApp).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? typeof(CollectorApp).Assembly.GetName().Version?.ToString(3)
+            ?? "0.0.0";
+        var plus = raw.IndexOf('+');
+        return plus >= 0 ? raw[..plus] : raw;
+    }
 
     public static readonly IReadOnlyDictionary<string, string> Switches = new Dictionary<string, string>
     {

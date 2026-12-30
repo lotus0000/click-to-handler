@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { App } from '../src/App'
-import { failure, FakeLive, heuristic, stubCollector, success, summaries } from './support'
+import { failure, FakeLive, heuristic, info, stubCollector, success, summaries } from './support'
 
 const activity = () => screen.getByRole('complementary', { name: 'Recent activity' })
 const row = (text: string) => within(activity()).getAllByRole('button').find(b => b.textContent?.includes(text))!
@@ -16,7 +16,7 @@ describe('app', () => {
     await waitFor(() => expect(within(activity()).getByText(`${summaries.length} traces`)).toBeInTheDocument())
     await waitFor(() => expect(within(header()).getByText('Refresh')).toBeInTheDocument())
     expect(screen.getByText('click-to-handler')).toBeInTheDocument()
-    expect(await screen.findByText('v0.2.0')).toBeInTheDocument()
+    expect(await screen.findByText(`v${info.version}`)).toBeInTheDocument()
     expect(row('Refresh')).toHaveAttribute('aria-current', 'true')
   })
 
