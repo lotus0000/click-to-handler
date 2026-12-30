@@ -25,7 +25,7 @@ test('Create Order: click → tree → handler source → database span without 
 
   await expect(trace(viewer).getByText('Create order', { exact: true })).toBeVisible()
   await expect(trace(viewer).getByText('explicit')).toBeVisible()
-  await expect(trace(viewer).getByText('201')).toBeVisible()
+  await expect(trace(viewer).getByText('201', { exact: true })).toBeVisible()
   for (const kind of ['interaction', 'browser-request', 'server', 'endpoint', 'handler'])
     await expect(rows(viewer).filter({ hasText: kind }).first()).toBeVisible()
   await expect(rows(viewer).filter({ hasText: 'SELECT products' })).toHaveCount(1)
@@ -57,7 +57,7 @@ test('Out of stock: 500, the exception on the handler, and Explain names it', as
   await expect(shop.getByRole('status')).toHaveText('Order failed (HTTP 500)')
 
   await expect(trace(viewer).getByText('Create order (out of stock)', { exact: true })).toBeVisible()
-  await expect(trace(viewer).getByText('500')).toBeVisible()
+  await expect(trace(viewer).getByText('500', { exact: true })).toBeVisible()
   const handler = rowOf(viewer, 'handler')
   await expect(handler).toContainText('error')
   await handler.click()
