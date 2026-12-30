@@ -5,6 +5,7 @@
     <ToolCommandName>click-to-handler</ToolCommandName>
     <PackageId>ClickToHandler</PackageId>
     <Version>0.2.0</Version>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Description>click-to-handler collector and viewer (local development tool).</Description>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
