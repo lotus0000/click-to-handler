@@ -72,7 +72,8 @@ public static class ClickToHandlerExtensions
 
         services.AddSingleton(new ClickToHandlerRuntime(options, problems, disabledReason));
         services.AddSingleton<HttpFactsStore>();
-        services.AddSingleton(sp => new SpanSerializer(options.KeepDbStatements, sp.GetRequiredService<HttpFactsStore>()));
+        services.AddSingleton<SpanParents>();
+        services.AddSingleton(sp => new SpanSerializer(options.KeepDbStatements, sp.GetRequiredService<HttpFactsStore>(), sp.GetRequiredService<SpanParents>()));
         services.AddSingleton<ISpanSink>(sp => options.SinkFactory?.Invoke(sp)
             ?? (endpoint is null ? new NoopSpanSink() : new HttpSpanSink(endpoint, options.ExportTimeout)));
         services.AddSingleton<IStartupFilter, HttpFactsStartupFilter>();

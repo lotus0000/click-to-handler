@@ -2,6 +2,7 @@ using System.Diagnostics;
 using ClickToHandler.AspNetCore.Export;
 using ClickToHandler.AspNetCore.Http;
 using ClickToHandler.AspNetCore.Tests.Support;
+using ClickToHandler.AspNetCore.Tracing;
 using Microsoft.Extensions.Logging.Abstractions;
 using OpenTelemetry.Proto.Resource.V1;
 
@@ -12,7 +13,7 @@ public class ExportProcessorTests
     private static readonly Resource Resource = new() { Attributes = { SpanSerializer.Kv("service.name", "test") } };
 
     private static ClickToHandlerExportProcessor Processor(ISpanSink sink, int capacity = 2048, int batchDelayMs = 10) =>
-        new(new SpanSerializer(false, new HttpFactsStore()), sink, Resource, capacity, TimeSpan.FromMilliseconds(batchDelayMs), NullLogger.Instance);
+        new(new SpanSerializer(false, new HttpFactsStore(), new SpanParents()), sink, Resource, capacity, TimeSpan.FromMilliseconds(batchDelayMs), NullLogger.Instance);
 
     private static Activity Span(string name) => TestActivities.Finished("Test.Source", name);
 

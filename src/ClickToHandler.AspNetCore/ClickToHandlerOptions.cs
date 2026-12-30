@@ -16,12 +16,6 @@ public sealed class ClickToHandlerOptions
     /// <summary>Keep SQL text (never parameters) on database spans. Off by default.</summary>
     public bool KeepDbStatements { get; set; }
 
-    /// <summary>
-    /// Add endpoint/action/handler spans even though the app has its own tracing. They become parents of database and
-    /// HTTP spans, which then point at parents the app's own tracing tool never receives.
-    /// </summary>
-    public bool WrapperSpansBesideAppTracing { get; set; }
-
     public int QueueCapacity { get; set; } = 2048;
 
     public TimeSpan ExportTimeout { get; set; } = TimeSpan.FromSeconds(2);

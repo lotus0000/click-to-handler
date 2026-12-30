@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using ClickToHandler.AspNetCore.Export;
 using Microsoft.Extensions.Hosting;
@@ -11,17 +12,17 @@ namespace ClickToHandler.AspNetCore.Tracing;
 /// Observes activities with a plain <see cref="ActivityListener"/>, not an OpenTelemetry provider, because only a plain
 /// listener can decline to take part in sampling (<see cref="ActivitySamplingResult.None"/>):
 /// - the app has its own tracing: click-to-handler never influences whether or how an activity is created; it exports what the
-///   app's sampler records, plus (when opted in) its own wrapper spans inside requests the app records;
+///   app's sampler records. The one exception is a database call that nobody else listens to;
 /// - the app has none: click-to-handler records everything and inherits the parent's sampled flag, exactly as ASP.NET Core's
 ///   own activities do when nobody listens.
 /// Nothing of it is registered in, or shared with, the app's DI.
 /// </summary>
 internal sealed class ClickToHandlerTracing(
-    ClickToHandlerRuntime runtime, SpanSerializer serializer, ISpanSink sink, IServiceProvider services,
+    ClickToHandlerRuntime runtime, SpanSerializer serializer, SpanParents parents, ISpanSink sink, IServiceProvider services,
     IHostEnvironment environment, ILogger<ClickToHandlerTracing> logger) : IHostedService, IDisposable
 {
-    public static readonly string[] Sources = [ClickToHandlerDiagnostics.SourceName, SpanSerializer.AspNetCoreSource, "Npgsql", "System.Net.Http"];
-
+    // Npgsql sources of an app with tracing that its tracing does not listen to.
+    private readonly ConcurrentDictionary<ActivitySource, bool> _untraced = new();
     private ActivityListener? _listener;
 
     public ClickToHandlerExportProcessor? Processor { get; private set; }
@@ -47,10 +48,15 @@ internal sealed class ClickToHandlerTracing(
         };
         var processor = new ClickToHandlerExportProcessor(serializer, sink, resource, runtime.Options.QueueCapacity, runtime.Options.BatchDelay, logger);
         Processor = processor;
+        runtime.ExportStepsTo(processor);
         _listener = new ActivityListener
         {
-            ShouldListenTo = source => Sources.Contains(source.Name),
+            ShouldListenTo = ShouldListenTo,
             Sample = Sample,
+            ActivityStarted = activity =>
+            {
+                if (activity.IsAllDataRequested) parents.Note(activity);
+            },
             ActivityStopped = activity =>
             {
                 if (activity.IsAllDataRequested) processor.OnEnd(activity);
@@ -60,16 +66,29 @@ internal sealed class ClickToHandlerTracing(
         return Task.CompletedTask;
     }
 
+    // Runs for every source before our listener is added to it. The app's provider is built by then (Initialize), so a
+    // source without listeners is one the app does not trace.
+    private bool ShouldListenTo(ActivitySource source)
+    {
+        if (!SpanParents.IsObserved(source)) return false;
+        if (runtime.AppHasTracing && source.Name == SpanParents.NpgsqlSource && !source.HasListeners()) _untraced[source] = true;
+        return true;
+    }
+
     private ActivitySamplingResult Sample(ref ActivityCreationOptions<ActivityContext> options)
     {
         if (Sdk.SuppressInstrumentation) return ActivitySamplingResult.None; // own export calls
         var parentSampled = options.Parent.TraceFlags.HasFlag(ActivityTraceFlags.Recorded);
-        if (!runtime.AppHasTracing)
-            return parentSampled ? ActivitySamplingResult.AllDataAndRecorded : ActivitySamplingResult.AllData;
-        return options.Source.Name == ClickToHandlerDiagnostics.SourceName && runtime.WrapperSpansEnabled && parentSampled
-            ? ActivitySamplingResult.AllDataAndRecorded
-            : ActivitySamplingResult.None;
+        if (runtime.AppHasTracing)
+            return parentSampled && _untraced.ContainsKey(options.Source) && !OpensConnection(options.Name)
+                ? ActivitySamplingResult.AllData
+                : ActivitySamplingResult.None;
+        return parentSampled ? ActivitySamplingResult.AllDataAndRecorded : ActivitySamplingResult.AllData;
     }
+
+    // Opening a connection runs code of the app, such as a password provider that calls a server. That code's activities
+    // and the traceparent it sends would get a parent that the app's tracing never receives.
+    private static bool OpensConnection(string name) => name.StartsWith("CONNECT", StringComparison.Ordinal);
 
     public Task StopAsync(CancellationToken cancellationToken)
     {

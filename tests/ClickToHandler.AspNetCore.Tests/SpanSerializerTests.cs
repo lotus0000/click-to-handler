@@ -3,6 +3,7 @@ using System.Text;
 using ClickToHandler.AspNetCore.Export;
 using ClickToHandler.AspNetCore.Http;
 using ClickToHandler.AspNetCore.Tests.Support;
+using ClickToHandler.AspNetCore.Tracing;
 using Google.Protobuf;
 using OpenTelemetry.Proto.Trace.V1;
 
@@ -11,10 +12,55 @@ namespace ClickToHandler.AspNetCore.Tests;
 public class SpanSerializerTests
 {
     private readonly HttpFactsStore _facts = new();
-    private SpanSerializer Serializer(bool keepDb = false) => new(keepDb, _facts);
+    private SpanSerializer Serializer(bool keepDb = false) => new(keepDb, _facts, new SpanParents());
 
     private static string Attr(Span span, string key) => span.Attributes.Single(a => a.Key == key).Value.StringValue;
     private static bool Has(Span span, string key) => span.Attributes.Any(a => a.Key == key);
+
+    [Fact]
+    public void A_failed_step_looks_like_the_activity_it_replaces()
+    {
+        static Exception Thrown()
+        {
+            try { throw new InvalidOperationException("Too many"); }
+            catch (Exception e) { return e; }
+        }
+        var exception = Thrown();
+        using var request = new ActivitySource(SpanSerializer.AspNetCoreSource);
+        using var listener = new ActivityListener
+        {
+            ShouldListenTo = s => ReferenceEquals(s, request),
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+        };
+        ActivitySource.AddActivityListener(listener);
+
+        Step? finished = null;
+        using (var server = request.StartActivity("request", ActivityKind.Server)!)
+        using (var step = Step.Start("handler A.B", s => finished = s)!)
+        {
+            step.SetTag("click_to_handler.component", "handler");
+            step.SetTag("click_to_handler.code.token", 100663297);
+            step.Fail(exception);
+        }
+        var activity = TestActivities.Finished("ClickToHandler.Components", "handler A.B", setup: a =>
+        {
+            a.SetTag("click_to_handler.component", "handler");
+            a.SetTag("click_to_handler.code.token", 100663297);
+            a.SetStatus(ActivityStatusCode.Error, exception.Message);
+            a.AddException(exception);
+        });
+
+        var expected = Serializer().Serialize(activity);
+        var actual = SpanSerializer.Serialize(finished!);
+        Assert.InRange(actual.Span.Events[0].TimeUnixNano, actual.Span.StartTimeUnixNano, actual.Span.EndTimeUnixNano);
+        // Only ids and times may differ.
+        foreach (var span in new[] { expected.Span, actual.Span })
+        {
+            span.TraceId = span.SpanId = span.ParentSpanId = ByteString.Empty;
+            span.StartTimeUnixNano = span.EndTimeUnixNano = span.Events[0].TimeUnixNano = 0;
+        }
+        Assert.Equal(expected, actual);
+    }
 
     [Fact]
     public void Copies_ids_times_kind_and_scope()

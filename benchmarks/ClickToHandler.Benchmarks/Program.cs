@@ -4,6 +4,7 @@ using System.Text;
 using ClickToHandler.AspNetCore.Export;
 using ClickToHandler.AspNetCore.Http;
 using ClickToHandler.AspNetCore.Spans;
+using ClickToHandler.AspNetCore.Tracing;
 using ClickToHandler.Benchmarks;
 using ClickToHandler.Collector;
 using ClickToHandler.Collector.Analysis;
@@ -47,7 +48,7 @@ using var sampleListener = new ActivityListener
 ActivitySource.AddActivityListener(sampleListener);
 
 var httpFactsStore = new HttpFactsStore();
-var serializer = new SpanSerializer(keepDbStatements: false, httpFactsStore);
+var serializer = new SpanSerializer(keepDbStatements: false, httpFactsStore, new SpanParents());
 var dbActivity = Fixtures.CreateSampleActivity(sampleSource, sampleSqls[0]);
 
 using var aspNetSource = new ActivitySource(SpanSerializer.AspNetCoreSource);
@@ -68,11 +69,13 @@ bench.Run("app/span-serialize-http-server", () =>
 }, warmup: 50, samples: 15, iterationsPerSample: 200);
 
 MethodInfo sampleMethod = typeof(Fixtures).GetMethod(nameof(Fixtures.DemoTraceRequest))!;
+var request = aspNetSource.StartActivity("POST /api/orders", ActivityKind.Server)!;
 bench.Run("app/method-identity-tag", () =>
 {
-    using var a = sampleSource.StartActivity("endpoint POST /api/orders");
-    MethodIdentity.Tag(a, sampleMethod, Evidence.Routing);
+    using var step = Step.Start("endpoint POST /api/orders", _ => { })!;
+    MethodIdentity.Tag(step, MethodIdentity.For(sampleMethod), Evidence.Routing);
 }, warmup: 50, samples: 15, iterationsPerSample: 500);
+request.Stop();
 
 // Export processor batching + protobuf wire serialization of 512 spans
 var exportSink = new CountingSink();

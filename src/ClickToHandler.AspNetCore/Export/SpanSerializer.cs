@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Diagnostics;
 using ClickToHandler.AspNetCore.Http;
+using ClickToHandler.AspNetCore.Tracing;
 using Google.Protobuf;
 using OpenTelemetry.Proto.Common.V1;
 using OpenTelemetry.Proto.Trace.V1;
@@ -14,7 +15,7 @@ internal sealed record SerializedSpan(string Scope, ProtoSpan Span);
 /// Copies a finished Activity into an OTLP span and applies the click-to-handler privacy rules during the copy.
 /// The Activity is never modified, so any other tracing pipeline in the app sees it exactly as before.
 /// </summary>
-internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts)
+internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts, SpanParents parents)
 {
     public const string AspNetCoreSource = "Microsoft.AspNetCore";
 
@@ -23,11 +24,12 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
 
     public SerializedSpan Serialize(Activity activity)
     {
+        var parent = parents.Get(activity);
         var span = new ProtoSpan
         {
             TraceId = Id(activity.TraceId),
             SpanId = Id(activity.SpanId),
-            ParentSpanId = activity.ParentSpanId == default ? ByteString.Empty : Id(activity.ParentSpanId),
+            ParentSpanId = parent == default ? ByteString.Empty : Id(parent),
             Name = activity.DisplayName,
             Kind = Kind(activity.Kind),
             StartTimeUnixNano = Nanos(activity.StartTimeUtc),
@@ -76,6 +78,38 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
 
         if (isAspNetCore && facts.Get(activity) is { } http) ApplyHttpFacts(span, http, hasMethod, hasRoute, hasStatus);
         return new SerializedSpan(activity.Source.Name, span);
+    }
+
+    public static SerializedSpan Serialize(Step step)
+    {
+        var span = new ProtoSpan
+        {
+            TraceId = Id(step.TraceId),
+            SpanId = Id(step.SpanId),
+            ParentSpanId = Id(step.ParentSpanId),
+            Name = step.Name,
+            Kind = ProtoSpan.Types.SpanKind.Internal,
+            StartTimeUnixNano = Nanos(step.StartTimeUtc),
+            EndTimeUnixNano = Nanos(step.EndTimeUtc),
+            Status = new Status(),
+        };
+        foreach (var tag in step.Tags) span.Attributes.Add(Kv(tag.Key, tag.Value));
+        if (step.Exception is { } exception)
+        {
+            span.Status = new Status { Code = Status.Types.StatusCode.Error, Message = exception.Message };
+            span.Events.Add(new ProtoSpan.Types.Event
+            {
+                Name = "exception",
+                TimeUnixNano = Nanos(exception.TimeUtc),
+                Attributes =
+                {
+                    Kv("exception.message", exception.Message),
+                    Kv("exception.stacktrace", exception.StackTrace),
+                    Kv("exception.type", exception.Type),
+                },
+            });
+        }
+        return new SerializedSpan(Step.Scope, span);
     }
 
     private static bool IsDropped(string key) => key switch

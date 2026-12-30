@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Threading.Channels;
+using ClickToHandler.AspNetCore.Tracing;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Proto.Collector.Trace.V1;
@@ -10,7 +11,7 @@ using OpenTelemetry.Proto.Trace.V1;
 namespace ClickToHandler.AspNetCore.Export;
 
 /// <summary>
-/// Serializes each finished activity immediately (a snapshot, so later changes by others cannot leak in), queues it in
+/// Serializes each finished activity and step immediately (a snapshot, so later changes by others cannot leak in), queues it in
 /// a bounded channel that drops the oldest entry when full, and sends batches from a background task.
 /// Nothing here can block or fail a request.
 /// </summary>
@@ -50,6 +51,12 @@ internal sealed class ClickToHandlerExportProcessor : BaseProcessor<Activity>
     public override void OnEnd(Activity activity)
     {
         try { _queue.Writer.TryWrite(_serializer.Serialize(activity)); }
+        catch (Exception e) { Warn("serialization", e); }
+    }
+
+    public void OnEnd(Step step)
+    {
+        try { _queue.Writer.TryWrite(SpanSerializer.Serialize(step)); }
         catch (Exception e) { Warn("serialization", e); }
     }
 
