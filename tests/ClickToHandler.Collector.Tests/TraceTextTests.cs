@@ -105,6 +105,21 @@ public class TraceTextTests
     }
 
     [Fact]
+    public void A_request_to_another_origin_without_an_answer_is_not_said_to_have_arrived()
+    {
+        var t = new AgentTrace();
+        var request = t.OtherOrigin(t.Click());
+        var attributes = t.Find(request).Attributes;
+        attributes.Remove(attributes.Single(a => a.Key == "http.response.status_code"));
+        t.Fail(request, message: "TypeError: Failed to fetch");
+        var text = Text(t);
+
+        Assert.Contains("→ status not recorded, no server step recorded", text);
+        Assert.Contains("another origin.", text);
+        Assert.Contains("If it arrived, its server steps are a separate entry.", text);
+    }
+
+    [Fact]
     public void Gaps_keep_their_wording_and_say_a_shared_explanation_once()
     {
         var t = new AgentTrace();

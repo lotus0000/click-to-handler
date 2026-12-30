@@ -94,7 +94,7 @@ internal static class TraceText
         {
             var status = summary.StatusCode ?? Status(server ?? First(spans, "browser-request")!);
             line.Append(" → ").Append(status is null ? "status not recorded" : status.Value.ToString(CultureInfo.InvariantCulture));
-            if (server is null) line.Append(summary.OtherOrigin is null ? ", no server step recorded" : ", its server steps are a separate entry");
+            if (server is null) line.Append(summary.OtherOrigin is not { StatusCode: not null } ? ", no server step recorded" : ", its server steps are a separate entry");
             if (requests > 1) line.Append($", and {requests - 1} more request{(requests == 2 ? "" : "s")}");
         }
         return line.Append($", {Duration(summary.DurationMs)}, {Age(summary, context.Now)}").ToString();
