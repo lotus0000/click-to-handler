@@ -6,6 +6,7 @@ rm -rf artifacts/nuget artifacts/npm
 dotnet pack src/ClickToHandler.Otlp -c Release -o artifacts/nuget --nologo -v q
 dotnet pack src/ClickToHandler.AspNetCore -c Release -o artifacts/nuget --nologo -v q
 scripts/build-viewer.sh > /dev/null
+rm -rf src/ClickToHandler.Collector/bin/Release src/ClickToHandler.Collector/obj/Release
 node scripts/generate-third-party-notices.mjs > /dev/null
 dotnet pack src/ClickToHandler.Collector -c Release -o artifacts/nuget --nologo -v q
 node scripts/generate-third-party-notices.mjs --check > /dev/null
