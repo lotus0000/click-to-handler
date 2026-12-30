@@ -94,7 +94,7 @@ Create `.mcp.json` in your project's folder:
 }
 ```
 
-VS Code replaces the older `.vscode/mcp.json` with this file.
+VS Code's documentation now recommends this file instead of `.vscode/mcp.json`.
 ([VS Code documentation](https://code.visualstudio.com/docs/copilot/customization/mcp-servers))
 
 ### Other clients

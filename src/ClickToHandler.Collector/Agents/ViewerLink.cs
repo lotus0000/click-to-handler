@@ -97,8 +97,8 @@ internal sealed class ViewerLink(string[] args) : IAsyncDisposable
         }
     }
 
-    /// <summary>The source roots of the viewer at the address; null if nothing listens there.</summary>
-    private async Task<IReadOnlyList<string>?> ProbeAsync(Uri address, CancellationToken cancel)
+    /// <summary>The source roots of the viewer at the address; null if nothing listens there. Throws if it is another program.</summary>
+    public async Task<IReadOnlyList<string>?> ProbeAsync(Uri address, CancellationToken cancel)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         limit.CancelAfter(ProbeTime);

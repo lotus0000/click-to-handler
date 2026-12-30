@@ -113,6 +113,31 @@ public class StartupTests
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Port_in_use_says_whether_another_viewer_has_it(bool viewer)
+    {
+        var folder = Directory.CreateTempSubdirectory("cth-first-").FullName;
+        await using var first = await CollectorHost.StartAsync($"--source-root={folder}");
+        using var other = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        other.Start();
+        var address = viewer ? first.BaseUrl : $"http://{other.LocalEndpoint}";
+        var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "ClickToHandler.Collector.exe" : "ClickToHandler.Collector"))
+        {
+            RedirectStandardError = true, ArgumentList = { "--urls", address },
+        };
+        using var second = System.Diagnostics.Process.Start(start)!;
+        var message = await second.StandardError.ReadToEndAsync();
+        await second.WaitForExitAsync();
+        Directory.Delete(folder);
+
+        Assert.Equal(2, second.ExitCode);
+        Assert.StartsWith($"click-to-handler: {address} is already in use", message);
+        Assert.Equal(viewer, message.Contains($"another click-to-handler viewer, which reads source files from {folder}"));
+        Assert.Single(message.TrimEnd().Split('\n'));
+    }
+
+    [Theory]
     [InlineData(new[] { "--port", "5000" }, "--port")]
     [InlineData(new[] { "--port=5000" }, "--port")]
     [InlineData(new[] { "./src" }, "./src")]

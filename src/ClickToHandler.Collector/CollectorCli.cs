@@ -106,9 +106,12 @@ internal static class CollectorCli
         return false;
     }
 
-    public static string FormatPortInUseMessage(CollectorOptions options)
+    /// <param name="viewerRoots">The source folders of the viewer that answers there; null if it is another program.</param>
+    public static string FormatPortInUseMessage(CollectorOptions options, IReadOnlyList<string>? viewerRoots = null)
     {
         var address = string.Join(", ", options.Urls.Select(u => u.GetLeftPart(UriPartial.Authority)));
-        return $"click-to-handler: {address} is already in use; pass --urls http://127.0.0.1:<port> to listen on another port.";
+        return viewerRoots is null
+            ? $"click-to-handler: {address} is already in use; pass --urls http://127.0.0.1:<port> to listen on another port."
+            : $"click-to-handler: {address} is already in use by another click-to-handler viewer, which reads source files from {string.Join(", ", viewerRoots)}. Open that page (a coding agent may have started it), or pass --urls http://127.0.0.1:<port> to listen on another port.";
     }
 }

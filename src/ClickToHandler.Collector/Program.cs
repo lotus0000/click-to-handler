@@ -27,7 +27,13 @@ try
 catch (Exception e) when (CollectorCli.IsAddressInUse(e))
 {
     var options = app.Services.GetRequiredService<CollectorOptions>();
-    Console.Error.WriteLine(CollectorCli.FormatPortInUseMessage(options));
+    IReadOnlyList<string>? viewerRoots = null;
+    await using (var link = new ViewerLink(args))
+    {
+        try { viewerRoots = await link.ProbeAsync(options.Urls[0], CancellationToken.None); }
+        catch (ViewerProblem) { /* Another program has the port. */ }
+    }
+    Console.Error.WriteLine(CollectorCli.FormatPortInUseMessage(options, viewerRoots));
     return 2;
 }
 
