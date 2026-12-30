@@ -26,14 +26,12 @@ internal sealed class LiveNotifier(IHubContext<LiveHub> hub, Store.TraceStore st
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var reader = _changed.Reader;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
         while (await reader.WaitToReadAsync(stoppingToken))
         {
-            var ids = new HashSet<string>();
+            ids.Clear();
             while (ids.Count < 200 && reader.TryRead(out var id)) ids.Add(id);
-            var summaries = ids
-                .Select(id => store.Get(id) is { Count: > 0 } spans ? Analysis.TraceAnalyzer.Summarize(id, spans) : null)
-                .OfType<Analysis.TraceSummary>()
-                .ToArray();
+            var summaries = store.GetSummaries(ids);
             if (summaries.Length == 0) continue;
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
             timeout.CancelAfter(SendTimeout);

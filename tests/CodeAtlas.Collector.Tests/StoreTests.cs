@@ -88,4 +88,29 @@ public class StoreTests
 
         Assert.Equal(50, store.RecentTraceIds(1000).Count);
     }
+
+    [Fact]
+    public void Cached_summaries_refresh_when_new_or_richer_spans_arrive()
+    {
+        var store = Store();
+        var t = TestOtlp.TraceId(1);
+        store.Add(TestOtlp.Request("api", "s", [TestOtlp.Span(t, TestOtlp.SpanId(1), null, "GET", SpanKind.Server, 0, 5)]));
+
+        var first = Assert.Single(store.RecentSummaries(10));
+        Assert.Equal(1, first.SpanCount);
+        Assert.Null(first.Route);
+        Assert.Same(first, Assert.Single(store.GetSummaries([t])));
+
+        // Adding a richer copy of the same span invalidates the cached summary.
+        store.Add(TestOtlp.Request("api", "s", [TestOtlp.Span(t, TestOtlp.SpanId(1), null, "GET /orders", SpanKind.Server, 0, 5, ("http.route", "/orders"), ("http.response.status_code", 200))]));
+        var second = Assert.Single(store.RecentSummaries(10));
+        Assert.Equal("/orders", second.Route);
+        Assert.Equal(200, second.StatusCode);
+
+        // Adding a new span also invalidates the cached summary.
+        store.Add(TestOtlp.Request("api", "s", [TestOtlp.Span(t, TestOtlp.SpanId(2), TestOtlp.SpanId(1), "db", SpanKind.Client, 1, 15)]));
+        var third = Assert.Single(store.GetSummaries([t]));
+        Assert.Equal(2, third.SpanCount);
+        Assert.Equal(15, third.DurationMs);
+    }
 }
