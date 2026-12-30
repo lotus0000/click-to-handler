@@ -3,15 +3,22 @@
 click-to-handler runs only in Debug builds and, by default, only in Development. Release builds contain none of it
 (`scripts/verify-release.sh` proves this on every change).
 
-## Quick start (3 commands, 2 lines)
+## Quick start
 
-1. Install the collector and viewer tool once:
+Requires the .NET 10 SDK or newer, an ASP.NET Core web project targeting .NET 10 or newer, and a frontend that uses Vite 6 or newer (or the manual frontend setup below).
+
+1. Install and start the viewer in your app's folder:
 
 ```bash
 dotnet tool install -g ClickToHandler
+click-to-handler
 ```
 
-2. Backend — add one Debug-only package reference to your ASP.NET Core `.csproj` and one call in `Program.cs`:
+Leave the viewer running and use a second terminal for the next steps. To try it once without installing, run `dnx ClickToHandler --yes` (`dnx` comes with the .NET 10 SDK).
+
+When it starts, it prints two lines: the viewer address (`http://127.0.0.1:4318/` by default) and the source folder (the current directory).
+
+2. Backend: add one Debug-only package reference to your ASP.NET Core `.csproj` and one call in `Program.cs` before `builder.Build()`:
 
 ```xml
 <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
@@ -29,7 +36,7 @@ The NuGet package ships MSBuild targets (`buildTransitive/ClickToHandler.AspNetC
 when `ImplicitUsings` is enabled. If your project disables `ImplicitUsings`, also add `#if CLICK_TO_HANDLER` /
 `using ClickToHandler.AspNetCore;` / `#endif`.
 
-3. Frontend (Vite) — install the package and add the plugin in `vite.config.ts`:
+3. Frontend (Vite): install the package and add the plugin in `vite.config.ts`:
 
 ```bash
 npm install -D click-to-handler
@@ -45,14 +52,7 @@ export default defineConfig({
 })
 ```
 
-4. Start the collector in your app's folder:
-
-```bash
-click-to-handler
-```
-
-It prints two lines — the viewer address (`http://127.0.0.1:4318/` by default) and the source folder (the current
-directory). Start your backend and Vite dev server as usual, click in your app, and watch the viewer.
+Start your backend and Vite dev server as usual, open <http://127.0.0.1:4318>, and click in your app.
 
 ---
 
@@ -105,10 +105,10 @@ group.MapPost("/", Create).WithValidation<ProductRequest>()
 |---|---|---|
 | `Endpoint` | `http://127.0.0.1:4318/v1/traces` (a URL without a path uses `/v1/traces` below it) | `ClickToHandler:Endpoint` |
 | `EnableOutsideDevelopment` | `false` | `ClickToHandler:Enabled` (`true` turns it on anywhere, `false` turns it off even in Development) |
-| `ServiceName` | application name | — |
-| `KeepDbStatements` | `false` (SQL replaced by "operation + tables") | — |
-| `WrapperSpansBesideAppTracing` | `false` | — |
-| `QueueCapacity` / `ExportTimeout` | 2048 / 2 s | — |
+| `ServiceName` | application name | none |
+| `KeepDbStatements` | `false` (SQL replaced by "operation + tables") | none |
+| `WrapperSpansBesideAppTracing` | `false` | none |
+| `QueueCapacity` / `ExportTimeout` | 2048 / 2 s | none |
 
 ### Invalid settings
 
@@ -118,7 +118,7 @@ Settings never stop your app:
 |---|---|
 | `ClickToHandler:Enabled` not `true`/`false` | ignored (warning); the Development default applies |
 | `Endpoint` not an absolute `http(s)` URL | click-to-handler disables itself (warning); the app runs normally |
-| `QueueCapacity` < 1, `ExportTimeout` ≤ 0 | replaced by 2048 / 2 s (warning) |
+| `QueueCapacity` < 1, `ExportTimeout` <= 0 | replaced by 2048 / 2 s (warning) |
 | `AddClickToHandler()` called more than once | only the first call counts (warning); no duplicate spans |
 
 Warnings are logged once at start-up under the `click-to-handler` prefix.
@@ -128,8 +128,8 @@ Warnings are logged once at start-up under the `click-to-handler` prefix.
 click-to-handler is then a pure observer: it follows **your** sampling. It shows only the requests your sampler records, and
 never changes your sampler's decisions, exporters, enrichment callbacks, processors, the activities they see, or the
 `traceparent` sent downstream. Its own export traffic never shows up in your traces or HTTP client metrics.
-A warning at start-up says so, and the viewer shows a banner. To see every request in Development, sample everything
-there (for example `AlwaysOnSampler` in `appsettings.Development.json`-driven configuration).
+A warning is logged at start-up, and the viewer notes it under **Explain -> Visibility**. To see every request in
+Development, sample everything there (for example `AlwaysOnSampler` in `appsettings.Development.json`-driven configuration).
 
 Endpoint/action/handler spans would become parents your own tool never receives, so they are **off** in that case.
 `WrapperSpansBesideAppTracing = true` turns them on (inside sampled requests only) and accepts those broken parent
@@ -167,7 +167,7 @@ running (printing one line the first time).
 | Option | Default | Purpose |
 |---|---|---|
 | `collector` | `CLICK_TO_HANDLER_COLLECTOR` or `http://127.0.0.1:4318` | Collector base URL. |
-| `serviceName` | `name` in your app's `package.json` | Service name attached to browser spans. |
+| `serviceName` | `name` in your app's `package.json` (or `web`) | Service name attached to browser spans. |
 | `windowMs` | `1000` | Timing window (ms) for heuristic click correlation. |
 | `textLabels` | `true` | Use button/link text as interaction labels. |
 | `propagateTo` | `[]` | Cross-origin URL prefixes allowed to receive `traceparent`. |
@@ -176,7 +176,7 @@ running (printing one line the first time).
 
 ### Manual setup (without Vite)
 
-If you do not use Vite, load the runtime in development only — production builds then contain none of it:
+If you do not use Vite, load the runtime in development only so production builds contain none of it:
 
 ```ts
 if (import.meta.env.DEV)
@@ -220,29 +220,28 @@ await trackInteraction('Create order', ix => api.post('/orders', body, ix.axiosC
 
 ## The collector (`click-to-handler`)
 
-Run `click-to-handler` inside your app's folder with no options, or pass flags as needed:
+Run `click-to-handler` inside your app's folder with no options, or pass flags as needed (for coding agent MCP mode, see [coding-agents.md](coding-agents.md)):
 
 | Flag | Default | Purpose |
 |---|---|---|
 | `--urls` | `http://127.0.0.1:4318` | Where it listens; loopback only (it refuses anything else). |
 | `--source-root` | current folder | Folders whose source may be shown and opened (comma-separated). |
-| `--public-url` | — | The address your browser uses when the collector sits behind a path proxy, e.g. `https://code.example.com/absproxy/4318/`. |
+| `--public-url` | none | The address your browser uses when the collector sits behind a path proxy, e.g. `https://code.example.com/absproxy/4318/`. |
 | `--allowed-origin` | `http://localhost:5173,http://127.0.0.1:5173` | Origins whose browser spans may be sent directly (not needed with the Vite plugin or dev-server proxy). |
-| `--editor` | `auto` | `auto` (first of `code-server`, `code`, `cursor`, `rider` found on `PATH`), `code-server`, `vscode`, `cursor`, `rider` or `none`. |
-| `--editor-command` | found on `PATH` | Full path to the editor's command-line launcher. When `--editor` is `auto`, the kind is inferred from the command name. |
-| `-h`, `--help` | — | Show usage and exit. |
-| `--version` | — | Print the version and exit. |
+| `--editor` | `auto` | `auto` (first of `code-server`, `code`, `cursor`, `rider` found on `PATH`), `code-server`, `vscode`, `cursor`, `rider`, `none`, or the command name of another VS Code-based editor on `PATH` (such as `codium`). |
+| `--editor-command` | found on `PATH` | Full path or command name of the editor launcher. When `--editor` is `auto`, the kind is inferred from the command name (`code` -> `vscode`, `rider*` -> `rider`, otherwise the command's file stem). |
+| `-h`, `--help` | none | Show usage and exit. |
+| `--version` | none | Print the version and exit. |
 
-- **Port already in use:** if port 4318 is taken (for example by another OpenTelemetry collector), `click-to-handler`
-  exits with code 2 and prints a message showing `--urls http://127.0.0.1:<port>`. Set `ClickToHandler:Endpoint` on the
+- **Port already in use:** if port 4318 is taken (for example by another viewer started by a coding agent, or another OpenTelemetry collector), `click-to-handler`
+  exits with code 2 and prints a message showing what is listening there and how to pass `--urls http://127.0.0.1:<port>`. Set `ClickToHandler:Endpoint` on the
   backend and `CLICK_TO_HANDLER_COLLECTOR` (or `collector` in `clickToHandler(...)`) on the frontend to match.
 - **Per-user .NET install** (`~/.dotnet`): the `click-to-handler` tool needs `DOTNET_ROOT=$HOME/.dotnet` to find the runtime.
 - **Windows:** `.cmd` / `.bat` launchers run through `cmd.exe`, so click-to-handler refuses to launch them when a source
   path contains `& | < > ^ % " !` or a line break and tells you to copy the path instead. Prefer `.exe` launchers with
   `--editor-command` (e.g. `Code.exe`, `rider64.exe`) if your workspace paths contain those characters. Source-root
   matching is case-insensitive on Windows and case-sensitive on Linux and macOS (see [limitations.md](limitations.md)).
-- **"Open in …"** launches the detected (or `--editor`-selected) editor on the collector's machine (`code-server` / `code`
-  / `cursor` with `-r -g file:line`, or `rider` with `--line line file`). When using `code-server`, start the collector
+- **"Open in …"** launches the detected (or `--editor`-selected) editor on the collector's machine (`rider` receives `--line line file`; `code-server`, `vscode`, `cursor`, and any other VS Code-based command receive `-r -g file:line`). When using `code-server`, start the collector
   from a code-server terminal so it reaches your code-server window.
 
 ### Using local or GitHub Release packages instead of nuget.org / npmjs.com
