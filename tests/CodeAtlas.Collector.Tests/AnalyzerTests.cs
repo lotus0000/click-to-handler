@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using CodeAtlas.Collector.Analysis;
 using CodeAtlas.Collector.Store;
 using CodeAtlas.Collector.Tests.Support;
@@ -153,5 +155,207 @@ public class AnalyzerTests
 
         Assert.Equal("app", TraceAnalyzer.Summarize(T, withSampling.Get(T)!).Sampling);
         Assert.Equal("unknown", TraceAnalyzer.Summarize(T, spans).Sampling);
+    }
+
+    [Fact]
+    public void Optimized_analyzer_and_explainer_match_reference_on_3000_generated_traces()
+    {
+        var rng = new Random(99);
+        var jsonOpts = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, MaxDepth = 512 };
+
+        for (var t = 0; t < 3000; t++)
+        {
+            var spanCount = rng.Next(1, 25);
+            var traceId = TestOtlp.TraceId(t + 1);
+            var records = new List<SpanRecord>(spanCount);
+            var hasCycle = rng.Next(5) == 0 && spanCount >= 3;
+
+            for (var i = 0; i < spanCount; i++)
+            {
+                var spanId = TestOtlp.SpanId(i + 1);
+                string? parentId;
+                if (hasCycle && i == 0) parentId = TestOtlp.SpanId(2);
+                else if (hasCycle && i == 1) parentId = TestOtlp.SpanId(1);
+                else if (hasCycle && i == 2) parentId = TestOtlp.SpanId(3); // self-cycle
+                else if (i == 0 || rng.Next(6) == 0) parentId = rng.Next(2) == 0 ? null : TestOtlp.SpanId(9999);
+                else parentId = TestOtlp.SpanId(rng.Next(1, i + 1));
+
+                var startMs = rng.Next(0, 100);
+                var durMs = rng.Next(0, 50);
+                var startNano = TestOtlp.Epoch + (ulong)startMs * 1_000_000UL;
+                var endNano = startNano + (ulong)durMs * 1_000_000UL;
+                var attrs = new Dictionary<string, object?>();
+                var events = new List<SpanEventRecord>();
+                var resource = new Dictionary<string, object?> { ["service.name"] = "svc" };
+                if (rng.Next(3) == 0) resource["codeatlas.sampling"] = rng.Next(2) == 0 ? "app" : "codeatlas";
+
+                string kind = "internal", scope = "CodeAtlas.Components", name = $"s{i}";
+                switch (rng.Next(7))
+                {
+                    case 0:
+                        attrs["codeatlas.interaction.name"] = $"Click {i}";
+                        if (rng.Next(3) != 0) attrs["codeatlas.correlation"] = rng.Next(2) == 0 ? "explicit" : "heuristic";
+                        scope = "codeatlas-web";
+                        break;
+                    case 1:
+                        kind = "server";
+                        scope = "Microsoft.AspNetCore";
+                        attrs["http.request.method"] = "POST";
+                        attrs["http.route"] = "/api/x";
+                        if (rng.Next(3) != 0) attrs["http.response.status_code"] = rng.Next(4) == 0 ? 500L : 200L;
+                        break;
+                    case 2:
+                        attrs["codeatlas.component"] = "endpoint";
+                        attrs["codeatlas.code.token"] = (long)(100 + i);
+                        attrs["codeatlas.code.function"] = $"App.Ep{i}";
+                        attrs["codeatlas.code.evidence"] = "routing";
+                        break;
+                    case 3:
+                        attrs["codeatlas.component"] = rng.Next(2) == 0 ? "handler" : "action";
+                        attrs["codeatlas.code.token"] = (long)(200 + i);
+                        attrs["codeatlas.code.function"] = $"App.H{i}";
+                        attrs["codeatlas.code.evidence"] = "executed";
+                        break;
+                    case 4:
+                        kind = "client";
+                        scope = "Npgsql";
+                        name = rng.Next(2) == 0 ? "SELECT products" : "INSERT orders";
+                        attrs["db.system.name"] = "postgresql";
+                        break;
+                    case 5:
+                        kind = "client";
+                        scope = rng.Next(2) == 0 ? "codeatlas-web" : "System.Net.Http";
+                        attrs["http.request.method"] = "GET";
+                        if (rng.Next(2) == 0) attrs["url.full"] = "http://downstream/a";
+                        if (rng.Next(2) == 0) attrs["http.response.status_code"] = 200L;
+                        break;
+                }
+
+                var status = rng.Next(8) == 0 ? "error" : "ok";
+                if (status == "error")
+                    events.Add(new SpanEventRecord("exception", endNano, new Dictionary<string, object?> { ["exception.type"] = "Boom", ["exception.message"] = "bad" }));
+
+                records.Add(new SpanRecord(traceId, spanId, parentId, name, kind, "svc", scope, startNano, endNano, status, null, attrs, events, resource));
+            }
+
+            var expected = ReferenceAnalyze(traceId, records, false, Later);
+            var actual = TraceAnalyzer.Analyze(traceId, records, false, Later);
+            Assert.Equal(JsonSerializer.Serialize(expected, jsonOpts), JsonSerializer.Serialize(actual, jsonOpts));
+        }
+    }
+
+    private static TraceView ReferenceAnalyze(string traceId, IReadOnlyList<SpanRecord> spans, bool truncated, DateTimeOffset now)
+    {
+        var byId = spans.ToDictionary(s => s.SpanId);
+        bool OnCycle(SpanRecord span)
+        {
+            var seen = new HashSet<string>();
+            for (var current = span; current.ParentSpanId is { } parent && byId.TryGetValue(parent, out var next); current = next)
+            {
+                if (next.SpanId == span.SpanId) return true;
+                if (!seen.Add(next.SpanId)) return false;
+            }
+            return false;
+        }
+        IEnumerable<NodeView> Descendants(IEnumerable<NodeView> nodes) => nodes.SelectMany(n => Descendants(n.Children).Prepend(n));
+        double Uncovered(SpanRecord span, IReadOnlyList<NodeView> kids)
+        {
+            ulong covered = 0, curStart = 0, curEnd = 0;
+            var started = false;
+            foreach (var child in kids.OrderBy(c => c.Span.StartUnixNano))
+            {
+                var s = Math.Max(child.Span.StartUnixNano, span.StartUnixNano);
+                var e = Math.Min(child.Span.EndUnixNano, span.EndUnixNano);
+                if (e <= s) continue;
+                if (!started || s > curEnd)
+                {
+                    if (started) covered += curEnd - curStart;
+                    (curStart, curEnd, started) = (s, e, true);
+                }
+                else curEnd = Math.Max(curEnd, e);
+            }
+            if (started) covered += curEnd - curStart;
+            return (span.EndUnixNano - span.StartUnixNano - covered) / 1_000_000.0;
+        }
+
+        var children = spans
+            .Where(s => s.ParentSpanId is { } p && byId.ContainsKey(p) && !OnCycle(s))
+            .GroupBy(s => s.ParentSpanId!)
+            .ToDictionary(g => g.Key, g => g.OrderBy(s => s.StartUnixNano).ToList());
+        var roots = spans.Where(s => s.ParentSpanId is not { } p || !byId.ContainsKey(p) || OnCycle(s)).OrderBy(s => s.StartUnixNano);
+        var nowNanos = (ulong)now.ToUnixTimeMilliseconds() * 1_000_000;
+
+        NodeView Build(SpanRecord span)
+        {
+            var kids = children.GetValueOrDefault(span.SpanId)?.Select(Build).ToList() ?? [];
+            var kind = TraceAnalyzer.KindOf(span);
+            var gaps = new List<Gap>();
+            if (span.ParentSpanId is { } parent && !byId.ContainsKey(parent)) gaps.Add(new("missing-parent", TraceAnalyzer.MissingParent));
+            if (OnCycle(span)) gaps.Add(new("parent-cycle", TraceAnalyzer.ParentCycle));
+            if (kind is "browser-request" or "http-client" && !Descendants(kids).Any(k => k.Kind == "server") && nowNanos > span.EndUnixNano + 5_000_000_000UL)
+                gaps.Add(new("no-server-span", TraceAnalyzer.NoServerSpan));
+            if (kids.Count > 0 && Uncovered(span, kids) is var ms and >= 1)
+                gaps.Add(new("uncovered-time", $"{ms.ToString("0.0", CultureInfo.InvariantCulture)} ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran."));
+            var a = span.Attributes;
+            CodeRef? code = a.GetValueOrDefault("codeatlas.code.token") is long token
+                ? new CodeRef(a.GetValueOrDefault("codeatlas.code.assembly_path") as string ?? "", a.GetValueOrDefault("codeatlas.code.mvid") as string ?? "", token, a.GetValueOrDefault("codeatlas.code.function") as string ?? "", a.GetValueOrDefault("codeatlas.code.evidence") as string ?? "executed")
+                : null;
+            if (kind == "endpoint" && code?.Evidence == "routing" && !Descendants(kids).Any(k => k.Kind is "handler" or "action"))
+                gaps.Add(new("handler-not-recorded", TraceAnalyzer.HandlerNotRecorded));
+            return new NodeView(span, kind, "executed", span.Attributes.GetValueOrDefault("codeatlas.correlation") as string, code, gaps, kids);
+        }
+
+        var interaction = spans.FirstOrDefault(s => s.Attributes.ContainsKey("codeatlas.interaction.name"));
+        var server = spans.Where(s => s.Kind == "server").OrderBy(s => s.StartUnixNano).FirstOrDefault();
+        var start = spans.Min(s => s.StartUnixNano);
+        var end = spans.Max(s => s.EndUnixNano);
+        var sampling = spans.Select(s => s.Resource.GetValueOrDefault("codeatlas.sampling") as string).FirstOrDefault(s => s is not null) ?? "unknown";
+        var summary = new TraceSummary(traceId, start, (end - start) / 1_000_000.0,
+            interaction?.Attributes["codeatlas.interaction.name"] as string,
+            interaction?.Attributes.GetValueOrDefault("codeatlas.correlation") as string,
+            server?.Attributes.GetValueOrDefault("http.request.method") as string,
+            server?.Attributes.GetValueOrDefault("http.route") as string,
+            server?.Attributes.GetValueOrDefault("http.response.status_code") as long?,
+            spans.Any(s => s.Status == "error"), spans.Count, sampling);
+
+        var rootViews = roots.Select(Build).ToList();
+        var flatNodes = Descendants(rootViews).ToList();
+        var lines = new List<ExplainLine>();
+        static string Ms(double v) => v.ToString("0.0", CultureInfo.InvariantCulture);
+        var ixNode = flatNodes.FirstOrDefault(n => n.Kind == "interaction");
+        lines.Add(ixNode is null
+            ? new("entry", "No browser interaction was captured for this trace.", [])
+            : new("entry", ixNode.Correlation switch
+            {
+                "explicit" => $"The interaction \"{summary.Interaction}\" triggered this request (explicit link).",
+                "heuristic" => $"The interaction \"{summary.Interaction}\" likely triggered this request (linked by timing, not proven).",
+                _ => $"The interaction \"{summary.Interaction}\" is linked to this request (how it was linked is not recorded).",
+            }, [ixNode.Span.SpanId]));
+        foreach (var srv in flatNodes.Where(n => n.Kind == "server"))
+        {
+            var a = srv.Span.Attributes;
+            var subject = a.GetValueOrDefault("http.request.method") is string method ? $"{method} {a.GetValueOrDefault("http.route") ?? srv.Span.Name}" : $"Request {a.GetValueOrDefault("http.route") ?? srv.Span.Name}";
+            lines.Add(new("request", a.GetValueOrDefault("http.response.status_code") is { } st ? $"{subject} returned {st} in {Ms(srv.Span.DurationMs)} ms." : $"{subject} finished in {Ms(srv.Span.DurationMs)} ms (status not recorded).", [srv.Span.SpanId]));
+        }
+        foreach (var node in flatNodes.Where(n => n.Code?.Evidence == "executed"))
+            lines.Add(new("executed", $"Executed {node.Code!.Function} ({node.Kind}).", [node.Span.SpanId]));
+        foreach (var node in flatNodes.Where(n => n.Code?.Evidence == "routing" && !Descendants(n.Children).Any(c => c.Code?.Evidence == "executed")))
+            lines.Add(new("routing", $"Routed to {node.Code!.Function}; whether it ran is not recorded.", [node.Span.SpanId]));
+        var db = flatNodes.Where(n => n.Kind == "database").ToList();
+        if (db.Count > 0)
+            lines.Add(new("database", $"{db.Count} database operation{(db.Count == 1 ? "" : "s")}: {string.Join(", ", db.GroupBy(n => n.Span.Name).Select(g => $"{g.Key} ×{g.Count()}"))}.", db.Select(n => n.Span.SpanId).ToList()));
+        var httpCalls = flatNodes.Where(n => n.Kind == "http-client").ToList();
+        if (httpCalls.Count > 0)
+            lines.Add(new("http", $"{httpCalls.Count} outgoing HTTP call{(httpCalls.Count == 1 ? "" : "s")}: {string.Join(", ", httpCalls.Select(n => $"{n.Span.Attributes.GetValueOrDefault("http.request.method")} {n.Span.Attributes.GetValueOrDefault("url.full") ?? n.Span.Name} → {n.Span.Attributes.GetValueOrDefault("http.response.status_code") ?? "no status"}"))}.", httpCalls.Select(n => n.Span.SpanId).ToList()));
+        var slowest = flatNodes.Where(n => n.Kind != "interaction").OrderByDescending(n => n.Span.DurationMs).Take(3).ToList();
+        if (slowest.Count > 0)
+            lines.Add(new("slowest", $"Slowest recorded operations: {string.Join(", ", slowest.Select(n => $"{n.Span.Name} ({Ms(n.Span.DurationMs)} ms)"))}.", slowest.Select(n => n.Span.SpanId).ToList()));
+        foreach (var node in flatNodes) foreach (var ev in node.Span.Events.Where(e => e.Name == "exception"))
+            lines.Add(new("exception", $"{node.Span.Name} recorded {ev.Attributes.GetValueOrDefault("exception.type")}: {ev.Attributes.GetValueOrDefault("exception.message")}.", [node.Span.SpanId]));
+        foreach (var node in flatNodes) foreach (var gap in node.Gaps)
+            lines.Add(new("visibility", $"{node.Span.Name}: {gap.Message}", [node.Span.SpanId]));
+        if (summary.Sampling == "app") lines.Add(new("sampling", "Only requests that your app's own sampler records are visible.", []));
+
+        return new TraceView(summary, rootViews, truncated, lines);
     }
 }

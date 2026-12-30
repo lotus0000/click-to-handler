@@ -13,74 +13,213 @@ public static class TraceAnalyzer
     public const string NoServerSpan = "No server span received for this request. The backend may not be instrumented, the span may be sampled out, or its export was delayed or failed.";
     public const string ParentCycle = "This span's parent links form a cycle, so where it belongs in the tree is unknown.";
     public const string HandlerNotRecorded = "The handler's execution was not recorded: there is no handler or action span. A filter such as validation may have ended the request first, or WithCodeAtlasHandlerSpan is not enabled for this endpoint.";
-    private static readonly TimeSpan ServerSpanGrace = TimeSpan.FromSeconds(5);
+    private const ulong ServerSpanGraceNanos = 5_000_000_000UL;
 
     public static TraceView Analyze(string traceId, IReadOnlyList<SpanRecord> spans, bool truncated, DateTimeOffset now)
     {
-        var byId = spans.ToDictionary(s => s.SpanId);
-        var children = spans
-            .Where(s => s.ParentSpanId is { } p && byId.ContainsKey(p) && !OnCycle(s, byId))
-            .GroupBy(s => s.ParentSpanId!)
-            .ToDictionary(g => g.Key, g => g.OrderBy(s => s.StartUnixNano).ToList());
-        var roots = spans.Where(s => s.ParentSpanId is not { } p || !byId.ContainsKey(p) || OnCycle(s, byId)).OrderBy(s => s.StartUnixNano);
-        var nowNanos = (ulong)now.ToUnixTimeMilliseconds() * 1_000_000;
+        var count = spans.Count;
+        var summary = Summarize(traceId, spans);
 
-        NodeView Build(SpanRecord span)
+        var idToIndex = new Dictionary<string, int>(count, StringComparer.Ordinal);
+        for (var i = 0; i < count; i++) idToIndex.Add(spans[i].SpanId, i);
+
+        var parentIndex = new int[count];
+        for (var i = 0; i < count; i++)
         {
-            var kids = children.GetValueOrDefault(span.SpanId)?.Select(Build).ToList() ?? [];
-            var kind = KindOf(span);
-            var gaps = new List<Gap>();
-            if (span.ParentSpanId is { } parent && !byId.ContainsKey(parent)) gaps.Add(new("missing-parent", MissingParent));
-            if (OnCycle(span, byId)) gaps.Add(new("parent-cycle", ParentCycle));
-            if (kind is "browser-request" or "http-client" && !Descendants(kids).Any(k => k.Kind == "server") && nowNanos > span.EndUnixNano + (ulong)ServerSpanGrace.Ticks * 100)
-                gaps.Add(new("no-server-span", NoServerSpan));
-            if (kids.Count > 0 && Uncovered(span, kids) is var ms and >= 1)
-                gaps.Add(new("uncovered-time", $"{ms.ToString("0.0", CultureInfo.InvariantCulture)} ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran."));
-            var code = CodeOf(span);
-            if (kind == "endpoint" && code?.Evidence == "routing" && !Descendants(kids).Any(k => k.Kind is "handler" or "action"))
-                gaps.Add(new("handler-not-recorded", HandlerNotRecorded));
-            return new NodeView(span, kind, "executed", span.Attributes.GetValueOrDefault("codeatlas.correlation") as string, code, gaps, kids);
+            var parentId = spans[i].ParentSpanId;
+            parentIndex[i] = parentId is not null && idToIndex.TryGetValue(parentId, out var p) ? p : -1;
         }
 
-        var summary = Summarize(traceId, spans);
-        var rootViews = roots.Select(Build).ToList();
+        // Three-state cycle detection in O(N):
+        // 0 = unvisited, 1 = on current path, 2 = acyclic (including spans merely below a cycle), 3 = on a cycle.
+        var state = new byte[count];
+        var path = new List<int>();
+        for (var i = 0; i < count; i++)
+        {
+            if (state[i] != 0) continue;
+            path.Clear();
+            var cur = i;
+            while (cur >= 0 && state[cur] == 0)
+            {
+                state[cur] = 1;
+                path.Add(cur);
+                cur = parentIndex[cur];
+            }
+
+            if (cur >= 0 && state[cur] == 1)
+            {
+                var cycleStart = path.IndexOf(cur);
+                for (var k = 0; k < cycleStart; k++) state[path[k]] = 2;
+                for (var k = cycleStart; k < path.Count; k++) state[path[k]] = 3;
+            }
+            else
+            {
+                for (var k = 0; k < path.Count; k++) state[path[k]] = 2;
+            }
+        }
+
+        var childLists = new List<int>?[count];
+        var rootIndices = new List<int>();
+        for (var i = 0; i < count; i++)
+        {
+            var p = parentIndex[i];
+            if (p >= 0 && state[i] != 3)
+            {
+                (childLists[p] ??= []).Add(i);
+            }
+            else
+            {
+                rootIndices.Add(i);
+            }
+        }
+
+        int CompareByStartStable(int a, int b)
+        {
+            var cmp = spans[a].StartUnixNano.CompareTo(spans[b].StartUnixNano);
+            return cmp != 0 ? cmp : a.CompareTo(b);
+        }
+
+        if (rootIndices.Count > 1) rootIndices.Sort(CompareByStartStable);
+        for (var i = 0; i < count; i++)
+        {
+            if (childLists[i] is { Count: > 1 } list) list.Sort(CompareByStartStable);
+        }
+
+        // Build iterative traversal order (parents before children) so we can construct NodeViews bottom-up
+        // without recursion depth limits and propagate descendant flags in O(1) per node.
+        var order = new int[count];
+        var orderPos = 0;
+        var stack = new Stack<int>(Math.Min(count, 64));
+        for (var i = rootIndices.Count - 1; i >= 0; i--) stack.Push(rootIndices[i]);
+        while (stack.Count > 0)
+        {
+            var idx = stack.Pop();
+            order[orderPos++] = idx;
+            if (childLists[idx] is { } kids)
+            {
+                for (var i = kids.Count - 1; i >= 0; i--) stack.Push(kids[i]);
+            }
+        }
+
+        var nowNanos = (ulong)now.ToUnixTimeMilliseconds() * 1_000_000;
+        var nodes = new NodeView[count];
+        var hasServerDesc = new bool[count];
+        var hasHandlerOrActionDesc = new bool[count];
+
+        for (var pos = orderPos - 1; pos >= 0; pos--)
+        {
+            var idx = order[pos];
+            var span = spans[idx];
+            var kidIndices = childLists[idx];
+            NodeView[] kids;
+            var childHasServer = false;
+            var childHasHandlerOrAction = false;
+
+            if (kidIndices is { Count: > 0 })
+            {
+                kids = new NodeView[kidIndices.Count];
+                for (var k = 0; k < kidIndices.Count; k++)
+                {
+                    var kidIdx = kidIndices[k];
+                    var kidView = nodes[kidIdx];
+                    kids[k] = kidView;
+                    if (kidView.Kind == "server" || hasServerDesc[kidIdx]) childHasServer = true;
+                    if (kidView.Kind is "handler" or "action" || hasHandlerOrActionDesc[kidIdx]) childHasHandlerOrAction = true;
+                }
+            }
+            else
+            {
+                kids = [];
+            }
+
+            hasServerDesc[idx] = childHasServer;
+            hasHandlerOrActionDesc[idx] = childHasHandlerOrAction;
+
+            var kind = KindOf(span);
+            var code = CodeOf(span);
+            List<Gap>? gaps = null;
+
+            if (span.ParentSpanId is not null && parentIndex[idx] < 0)
+                (gaps ??= []).Add(new("missing-parent", MissingParent));
+            if (state[idx] == 3)
+                (gaps ??= []).Add(new("parent-cycle", ParentCycle));
+            if (kind is "browser-request" or "http-client" && !childHasServer && nowNanos > span.EndUnixNano + ServerSpanGraceNanos)
+                (gaps ??= []).Add(new("no-server-span", NoServerSpan));
+            if (kids.Length > 0 && UncoveredSorted(span, kids) is var ms and >= 1)
+                (gaps ??= []).Add(new("uncovered-time", $"{ms.ToString("0.0", CultureInfo.InvariantCulture)} ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran."));
+            if (kind == "endpoint" && code?.Evidence == "routing" && !childHasHandlerOrAction)
+                (gaps ??= []).Add(new("handler-not-recorded", HandlerNotRecorded));
+
+            span.Attributes.TryGetValue("codeatlas.correlation", out var correlationObj);
+            nodes[idx] = new NodeView(span, kind, "executed", correlationObj as string, code, gaps is null ? [] : gaps, kids);
+        }
+
+        var rootViews = new NodeView[rootIndices.Count];
+        for (var i = 0; i < rootIndices.Count; i++) rootViews[i] = nodes[rootIndices[i]];
         return new TraceView(summary, rootViews, truncated, Explainer.Explain(summary, rootViews));
     }
 
     public static TraceSummary Summarize(string traceId, IReadOnlyList<SpanRecord> spans)
     {
-        var interaction = spans.FirstOrDefault(s => s.Attributes.ContainsKey("codeatlas.interaction.name"));
-        var server = spans.Where(s => s.Kind == "server").OrderBy(s => s.StartUnixNano).FirstOrDefault();
-        var start = spans.Min(s => s.StartUnixNano);
-        var end = spans.Max(s => s.EndUnixNano);
-        var sampling = spans.Select(s => s.Resource.GetValueOrDefault("codeatlas.sampling") as string).FirstOrDefault(s => s is not null) ?? "unknown";
+        if (spans.Count == 0) throw new InvalidOperationException("Sequence contains no elements.");
+        return Summarize(traceId, spans, spans.Count);
+    }
+
+    internal static TraceSummary Summarize(string traceId, IEnumerable<SpanRecord> spans, int count)
+    {
+        SpanRecord? interaction = null;
+        SpanRecord? server = null;
+        var minStart = ulong.MaxValue;
+        var maxEnd = 0UL;
+        string? sampling = null;
+        var hasError = false;
+        var seenAny = false;
+
+        foreach (var s in spans)
+        {
+            seenAny = true;
+            if (interaction is null && s.Attributes.ContainsKey("codeatlas.interaction.name"))
+                interaction = s;
+            if (s.Kind == "server" && (server is null || s.StartUnixNano < server.StartUnixNano))
+                server = s;
+            if (s.StartUnixNano < minStart) minStart = s.StartUnixNano;
+            if (s.EndUnixNano > maxEnd) maxEnd = s.EndUnixNano;
+            if (sampling is null && s.Resource.TryGetValue("codeatlas.sampling", out var sampObj) && sampObj is string sampStr)
+                sampling = sampStr;
+            if (s.Status == "error") hasError = true;
+        }
+
+        if (!seenAny) throw new InvalidOperationException("Sequence contains no elements.");
+
         return new TraceSummary(
-            traceId, start, (end - start) / 1_000_000.0,
+            traceId, minStart, (maxEnd - minStart) / 1_000_000.0,
             interaction?.Attributes["codeatlas.interaction.name"] as string,
             interaction?.Attributes.GetValueOrDefault("codeatlas.correlation") as string,
             server?.Attributes.GetValueOrDefault("http.request.method") as string,
             server?.Attributes.GetValueOrDefault("http.route") as string,
             server?.Attributes.GetValueOrDefault("http.response.status_code") as long?,
-            spans.Any(s => s.Status == "error"),
-            spans.Count,
-            sampling);
+            hasError,
+            count,
+            sampling ?? "unknown");
     }
 
-    internal static string KindOf(SpanRecord span) => span.Attributes switch
+    internal static string KindOf(SpanRecord span)
     {
-        var a when a.ContainsKey("codeatlas.interaction.name") => "interaction",
-        var a when a.GetValueOrDefault("codeatlas.component") is "endpoint" or "action" or "handler" => (string)a["codeatlas.component"]!,
-        var a when a.ContainsKey("db.system.name") || a.ContainsKey("db.system") => "database",
-        _ when span.Kind == "server" => "server",
-        var a when span.Kind == "client" && a.ContainsKey("http.request.method") && span.Scope == "codeatlas-web" => "browser-request",
-        var a when span.Kind == "client" && a.ContainsKey("http.request.method") => "http-client",
-        _ => "internal",
-    };
+        var a = span.Attributes;
+        if (a.ContainsKey("codeatlas.interaction.name")) return "interaction";
+        if (a.TryGetValue("codeatlas.component", out var comp) && comp is "endpoint" or "action" or "handler")
+            return (string)comp;
+        if (a.ContainsKey("db.system.name") || a.ContainsKey("db.system")) return "database";
+        if (span.Kind == "server") return "server";
+        if (span.Kind == "client" && a.ContainsKey("http.request.method"))
+            return span.Scope == "codeatlas-web" ? "browser-request" : "http-client";
+        return "internal";
+    }
 
     private static CodeRef? CodeOf(SpanRecord span)
     {
         var a = span.Attributes;
-        if (a.GetValueOrDefault("codeatlas.code.token") is not long token) return null;
+        if (!a.TryGetValue("codeatlas.code.token", out var tokenObj) || tokenObj is not long token) return null;
         return new CodeRef(
             a.GetValueOrDefault("codeatlas.code.assembly_path") as string ?? "",
             a.GetValueOrDefault("codeatlas.code.mvid") as string ?? "",
@@ -89,37 +228,27 @@ public static class TraceAnalyzer
             a.GetValueOrDefault("codeatlas.code.evidence") as string ?? "executed");
     }
 
-    // True only for spans that are themselves part of a parent cycle; a span merely below a cycle keeps its parent.
-    private static bool OnCycle(SpanRecord span, IReadOnlyDictionary<string, SpanRecord> byId)
-    {
-        var seen = new HashSet<string>();
-        for (var current = span; current.ParentSpanId is { } parent && byId.TryGetValue(parent, out var next); current = next)
-        {
-            if (next.SpanId == span.SpanId) return true;
-            if (!seen.Add(next.SpanId)) return false;
-        }
-        return false;
-    }
-
-    private static IEnumerable<NodeView> Descendants(IEnumerable<NodeView> nodes) => nodes.SelectMany(n => Descendants(n.Children).Prepend(n));
-
-    private static double Uncovered(SpanRecord span, IReadOnlyList<NodeView> children)
+    // Children are already sorted by StartUnixNano.
+    private static double UncoveredSorted(SpanRecord span, NodeView[] children)
     {
         ulong covered = 0, curStart = 0, curEnd = 0;
         var started = false;
-        foreach (var child in children.OrderBy(c => c.Span.StartUnixNano))
+        var spanStart = span.StartUnixNano;
+        var spanEnd = span.EndUnixNano;
+        for (var i = 0; i < children.Length; i++)
         {
-            var s = Math.Max(child.Span.StartUnixNano, span.StartUnixNano);
-            var e = Math.Min(child.Span.EndUnixNano, span.EndUnixNano);
+            var childSpan = children[i].Span;
+            var s = Math.Max(childSpan.StartUnixNano, spanStart);
+            var e = Math.Min(childSpan.EndUnixNano, spanEnd);
             if (e <= s) continue;
             if (!started || s > curEnd)
             {
                 if (started) covered += curEnd - curStart;
                 (curStart, curEnd, started) = (s, e, true);
             }
-            else curEnd = Math.Max(curEnd, e);
+            else if (e > curEnd) curEnd = e;
         }
         if (started) covered += curEnd - curStart;
-        return (span.EndUnixNano - span.StartUnixNano - covered) / 1_000_000.0;
+        return (spanEnd - spanStart - covered) / 1_000_000.0;
     }
 }
