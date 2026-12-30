@@ -24,6 +24,7 @@ internal sealed class FakeCollector : IDisposable
     public int Port { get; }
     public string TracesUrl => $"http://127.0.0.1:{Port}/v1/traces";
     public ConcurrentQueue<(string ContentType, ExportTraceServiceRequest Request)> Received { get; } = new();
+    public ConcurrentQueue<string> Paths { get; } = new();
 
     private async Task LoopAsync()
     {
@@ -34,6 +35,7 @@ internal sealed class FakeCollector : IDisposable
             catch (Exception) { return; }
             using var body = new MemoryStream();
             await context.Request.InputStream.CopyToAsync(body);
+            Paths.Enqueue(context.Request.RawUrl ?? "");
             Received.Enqueue((context.Request.ContentType ?? "", ExportTraceServiceRequest.Parser.ParseFrom(body.ToArray())));
             context.Response.StatusCode = 200;
             context.Response.Close();

@@ -205,6 +205,22 @@ public class AddClickToHandlerTests
         Assert.Contains(logs.Messages, m => m.StartsWith("Warning") && m.Contains("click-to-handler is disabled") && m.Contains(endpoint));
     }
 
+    [Theory]
+    [InlineData("", "/v1/traces")]
+    [InlineData("/", "/v1/traces")]
+    [InlineData("/custom/traces", "/custom/traces")]
+    public async Task An_endpoint_without_a_path_uses_v1_traces_and_an_explicit_path_stays(string suffix, string expectedPath)
+    {
+        using var collector = new FakeCollector();
+        await using var app = await TestApp.StartAsync(Map, b =>
+            b.Configuration["ClickToHandler:Endpoint"] = $"http://127.0.0.1:{collector.Port}{suffix}", realHttpSink: true);
+
+        await app.SendAsync(HttpMethod.Get, "/orders/1");
+        for (var i = 0; i < 100 && collector.Paths.IsEmpty; i++) await Task.Delay(25);
+
+        Assert.Contains(expectedPath, collector.Paths);
+    }
+
     [Fact]
     public async Task Invalid_queue_and_timeout_settings_fall_back_to_defaults()
     {
