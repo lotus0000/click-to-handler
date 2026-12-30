@@ -1,90 +1,54 @@
 # Known limitations
 
-What click-to-handler does not do, by design, and the known minor issues deferred from each plan's final review.
+What click-to-handler leaves out by design, and the known small problems you might run into.
 
 ## By design
 
-| Limitation | Why |
-|---|---|
-| Only endpoint, action and handler methods, plus ASP.NET Core, HttpClient and Npgsql operations, appear as spans. Services and repositories called inside a handler do not. | Automatic method tracing is out of the MVP (spec §3). |
-| Minimal APIs need `.WithClickToHandlerSpan()` per endpoint or group for a handler-only span. | ASP.NET Core has no global hook between binding and the handler. |
-| If the app has its own OpenTelemetry tracing, click-to-handler shows only the requests the app's sampler records, and has no endpoint/action/handler spans unless opted in. | click-to-handler must not change the app's tracing (spec §5.4, option B). |
-| Tracing tools that are not an OpenTelemetry `TracerProvider` in DI (e.g. Application Insights classic, a raw `ActivityListener`) are not detected. Wrapper spans stay on, and those tools may see database/HTTP spans whose parent they never receive. | Detection is defined as "a `TracerProvider` is registered". |
-| Exception messages and stack traces are exported. | Needed for debugging; Development only. |
-| Tags that the app's own instrumentation adds (other than headers, client address and `enduser.*`) are exported. | click-to-handler cannot know which custom tags are sensitive. |
-| Database tracing is Npgsql only. | MVP scope. |
-| In Development, an exception handled by the developer exception page gives a server span with status 500 but no "unhandled" flag; the exception is on the endpoint/action/handler span. | The page handles it inside the pipeline. |
-| A request (`fetch` or `XMLHttpRequest`, including plain Axios) that starts within 1 s of a click or submit, without `trackInteraction`, is linked to that click by timing. Clicks count on buttons, links, `summary`, checkboxes, radios, submit and button inputs, elements with the roles `button`, `link`, `tab`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `option`, `switch`, `checkbox`, and `radio`, and everything with `data-click-to-handler`; other clickable elements (for example a `<tr onClick>`) need `data-click-to-handler`. A follow-up or polling request can be linked too. | It is a heuristic; the viewer marks those links "heuristic". Use `trackInteraction` for proof. |
-| Interaction labels may use button or link text. | Readable labels; `textLabels: false` falls back to the tag name. Typed values are never read. |
-| Work outside a request (start-up, background services) appears as separate root traces without an interaction. | There is no request to attach it to. |
-| The samples' database spans need Docker for Postgres; click-to-handler itself does not. | Npgsql is the MVP's only database instrumentation. |
-| The demo's Postgres container is removed when the demo stops (`--rm`); sample data does not persist between runs. | A clean demo every time. |
+- **No spans for services or repositories inside a handler.** Only endpoint, controller action, Minimal API handler, ASP.NET Core, `HttpClient`, and PostgreSQL (`Npgsql`) operations are recorded; inner service methods show up through their database calls and exception stack frames.
+- **Minimal APIs need one call for a handler-only span.** Add `.WithClickToHandlerSpan()` to an endpoint or group if you want a span inside binding and filters; otherwise the endpoint span still links to your handler's source as routing metadata.
+- **PostgreSQL (`Npgsql`) only.** Other database providers (SQL Server, SQLite, MySQL) are not recorded; check their own logging or profiler instead.
+- **.NET 10 and newer only.** Apps targeting .NET 9 and earlier cannot reference `ClickToHandler.AspNetCore`; upgrade the target framework to `net10.0` or newer.
+- **Existing OpenTelemetry `TracerProvider` stays untouched.** click-to-handler follows your app's sampler and leaves endpoint, action, and handler spans off; enable `AlwaysOnSampler` in Development to see every request, or set `WrapperSpansBesideAppTracing = true` if you accept broken parent links in your own tracing tool.
+- **Other tracing tools are not auto-detected.** Tools that do not register an OpenTelemetry `TracerProvider` in DI (such as classic Application Insights or a raw `ActivityListener`) are not detected, so wrapper spans stay on; set `ClickToHandler:Enabled` to `false` when you need them isolated.
+- **Exception messages, stack traces, and custom app tags are recorded locally.** SQL text, parameters, connection strings, URL query strings, headers, bodies, client addresses, and `enduser.*` tags are never sent, but exceptions and custom tags you add yourself are; keep click-to-handler in Debug and Development only.
+- **Developer exception page catches unhandled exceptions in Development.** The server span gets status 500 without an unhandled flag; open the endpoint, action, or handler span to read the recorded exception.
+- **Timing links can attach unrelated requests.** Without `trackInteraction`, any `fetch` or `XMLHttpRequest` (including plain Axios) started within 1 second of a click is joined to that click and marked "heuristic"; use `trackInteraction` where you need certainty.
+- **Interaction labels come from markup, never typed input.** Button or link text is used by default; pass `textLabels: false` to fall back to tag names, or set `data-click-to-handler`.
+- **Background and start-up work has no click.** Operations outside an HTTP request appear as separate traces under "No interaction"; filter the activity list by interaction or route.
+- **Apps that wrap `window.fetch` get a hidden `<iframe>` in development.** The browser runtime uses it to obtain a native `fetch` for OTLP exports so your app's wrapper is bypassed; ignore the hidden element (it is excluded from production builds).
 
-## Deferred minor issues
+## Known small problems
 
-Each was found in the Plan 1 final review. "Safe to defer" means no business behavior, privacy or Release build is
-affected.
+### Setting up
 
-| Issue | Impact | Safe to defer? | When |
-|---|---|---|---|
-| Several web hosts in one process (e.g. an app's `WebApplicationFactory` tests in a Debug build) each export every span; copies made by a host that did not serve the request lack route and status. | Duplicate or less detailed spans in the viewer while such tests run with a collector open. The app and its tests are unaffected. | Yes, if the collector keeps the most detailed copy of a span. | Plan 2 (collector merge rule) |
-| `ClickToHandler.AspNetCore` requires `OpenTelemetry >= 1.19.1`. An app on an older OpenTelemetry gets it upgraded in Debug builds only; an app that pins a lower version directly gets build error NU1605 in Debug. | Debug and Release may run different OpenTelemetry versions; some apps cannot build Debug with click-to-handler. Release unaffected. | Yes for apps without OpenTelemetry or on ≥ 1.19.1 (e.g. example-app). **Not** for apps pinned below 1.19.1. | Before integrating such an app: lower the floor (click-to-handler now only needs `BaseProcessor` and instrumentation suppression) and prove it with an older-version release fixture |
-| An exception thrown after the response has started is recorded as status 500 on the server span, though the client already received another status. | Misleading status on rare streaming responses. | Yes | Later |
-| The export processor's two cancellation token sources are not disposed. | None in practice (no timers attached). | Yes | Later |
-| An app with logging fully disabled and no tracing: the click-to-handler listener makes HttpClient send a `traceparent` header where none was sent before. | Downstream services see a trace header they did not see before; the sampled flag is unchanged. Apps with any logging provider are unaffected. | Yes (Development only, rare setup) | Later |
+- **`OpenTelemetry >= 1.19.1` is required in Debug.** Apps that pin an older OpenTelemetry version hit build error `NU1605` in Debug (or get upgraded in Debug only); bump OpenTelemetry to 1.19.1 or newer, or unpin it in Debug.
+- **Apps with all logging providers disabled and no tracing start sending `traceparent` on `HttpClient`.** Keeping any logging provider enabled avoids the change, or set `ClickToHandler:Enabled` to `false` when testing without trace headers.
+- **In manual browser setup (without the Vite plugin), calling `shutdown()` on an older handle after re-initialization stops the newer runtime.** Use the Vite plugin, or reload the page if HMR re-initializes the runtime.
 
-Fixed in Plan 1's final pass (no longer limitations): SQL with dollar-quoted or `E''` strings now yields the operation
-only; `ClickToHandler:Enabled=false` works in Development; invalid settings no longer stop the app; repeated
-`AddClickToHandler()` calls are ignored; header values, client address and `enduser.*` tags are dropped; lazy tag values
-are never enumerated; export traffic from click-to-handler stays out of the app's traces and metrics; the downstream sampled flag
-is unchanged; the host stop flushes queued spans.
+### Clicking around
 
-## Collector: deferred minor issues (Plan 2 final review)
+- **Clicks on non-interactive elements (such as `<tr onClick>` or `<div onClick>`) neither start nor clear a heuristic link.** A request triggered within `windowMs` of an earlier button click attaches to that earlier button; add `data-click-to-handler="..."` to the element or use `trackInteraction`.
+- **On a form submit with a submitter button, the form's own `data-click-to-handler`, `name`, and `id` are ignored.** Put `data-click-to-handler` or `aria-label` on the submit button instead.
+- **Relative URLs resolve against `location.href`, not `document.baseURI`.** In apps that use `<base href>`, pass absolute paths or configure `propagateTo` against the resolved URLs.
+- **Passing a malformed URL to `fetch` right after a click can throw synchronously instead of returning a rejected promise.** Fix the URL; native `fetch` runs untouched outside the click window.
 
-| Issue | Impact | Safe to defer? |
-|---|---|---|
-| The PDB path recorded in an assembly is not checked against the source roots before it is read. | A crafted DLL already inside a root could make the collector read (not return) a PDB elsewhere, or hang on a FIFO. | Yes (needs a hostile file inside your own source root) |
-| Source-root matching is case-sensitive on macOS and Linux (Windows is case-insensitive). | On a case-insensitive macOS APFS volume, a casing difference between the PDB path and `--source-root` can give a false "outside the roots" refusal. | Yes |
-| Deterministic builds (PathMap `/_/…`) are refused as "outside the source roots" without a hint. | Confusing message. | Yes |
-| After a non-zero editor exit, stderr is read without a timeout. | A grandchild process holding the pipe could hang that one request. | Yes |
-| The store caps span count and string length, not span names, event counts or array lengths; limits ≤ 0 are not validated. | Memory use from unusual but local input. | Yes |
-| The session token comparison is not constant-time. | Negligible on loopback. | Yes |
-| On Windows, `.cmd` / `.bat` editor launchers (such as `code.cmd`) run through `cmd.exe`, so click-to-handler refuses to launch them when a source path contains `& | < > ^ % " !` or a line break and tells you to copy the path instead. | Clicking Open on such a path shows a copy-path message rather than launching the editor. | Yes; pass an `.exe` launcher with `--editor-command` (e.g. `Code.exe`, `rider64.exe`) if your workspace paths contain those characters |
+### Reading a trace
 
-## Browser package: deferred minor issues (Plan 3 final review)
+- **An exception thrown after a response has started (for example during streaming) still marks the server span with status 500.** Check the exception event and the browser request span for the status the client actually received.
+- **After restarting the viewer, traces from the previous run stay in the activity list until you refresh.** Reload the viewer tab after restarting `click-to-handler`.
+- **The error banner clears only after a successful list reload, and a failed trace load leaves "Loading trace…" visible.** Reload the viewer page to clear the stale state.
+- **Switching away from an evicted trace briefly flashes the eviction message.** Wait a moment or click the target trace again.
+- **In multi-service traces, "It ran inside …" picks the nearest executed ancestor even across a service boundary.** Check the span's Service field in the inspector before assuming the database call ran in the calling service.
+- **The execution tree has no arrow-key navigation, jumps from Explain or Parent do not scroll the row into view, and switching tabs resets collapsed nodes.** Scroll the tree manually or use your browser's find (`Ctrl+F` / `Cmd+F`).
 
-| Issue | Impact | Safe to defer? |
-|---|---|---|
-| The patched `fetch` can throw synchronously (invalid header names, malformed URL right after a click) where native `fetch` returns a rejected promise. | A `fetch(...).catch(...)` chain sees an uncaught exception instead, only while click-to-handler runs. | Yes (development only, unusual input) |
-| On a form submit with a submitter, the form's own `data-click-to-handler` / name / id is ignored. | An icon-only submit button gives the label `button` instead of the form's annotation. | Yes (label only) |
-| Clicks on elements other than buttons, links, `summary`, checkboxes, radios, submit/button inputs, ARIA roles (`button`, `link`, `tab`, `menuitem`, `menuitemcheckbox`, `menuitemradio`, `option`, `switch`, `checkbox`, `radio`), or elements with `data-click-to-handler` (for example a `<tr onClick>`) neither start nor clear a heuristic interaction. | A request from such a click within `windowMs` of an earlier click is attributed to that earlier click unless `data-click-to-handler` is added. | Yes (heuristic, marked as such) |
-| Relative URLs resolve against `location.href`, not `document.baseURI`. | With `<base href>`, the recorded path or allow-list decision can differ from the real request. | Yes (rare in SPAs) |
-| An old handle's `shutdown()` after a re-init also unregisters the newer runtime; a second `shutdown()` shuts the provider down twice. | Tracing stops after unusual HMR/StrictMode sequences until reload. | Yes |
-| When the app has wrapped `fetch`, the runtime adds a hidden same-origin `<iframe>` to get a native fetch for OTLP exports. | One extra hidden element under `<html>` in development. | By design |
+### Opening the source
 
-## Viewer: deferred minor issues (Plan 4 final review)
+- **On macOS case-insensitive APFS volumes, source-root matching is still case-sensitive.** A casing mismatch between the PDB path and `--source-root` is rejected as outside the roots; pass `--source-root` with the exact on-disk folder casing.
+- **Deterministic builds with `PathMap` (such as `/_/…`) are refused as "outside the configured source roots".** Turn off `Deterministic` or `PathMap` in Debug builds so PDBs keep local file paths.
+- **On Windows, `.cmd` and `.bat` editor launchers (such as `code.cmd`) are refused when a source path contains `& | < > ^ % " !` or a newline.** Pass an `.exe` launcher with `--editor-command` (for example `Code.exe` or `rider64.exe`), or use "Copy path:line".
+- **The blue executable-line dots in the source gutter have no hover tooltip.** Monaco's hover module is not bundled to keep the viewer small; each dot marks a line with PDB sequence points.
 
-| Issue | Impact | Safe to defer? |
-|---|---|---|
-| Monaco's hover is not bundled, so the executable-line dot has no tooltip. | The blue gutter dot is unexplained. | Yes (cosmetic) |
-| After a collector restart, old traces stay in the list until reload. | Clicking one says it was evicted. | Yes |
-| The error banner is cleared only by a successful list reload; a failed trace load keeps "Loading trace…". | A stale error message can stay visible. | Yes |
-| Switching away from an evicted trace briefly shows the "no longer in the collector" text. | A short flash of the wrong message. | Yes |
-| "It ran inside …" picks the nearest executed ancestor even across a service boundary. | A downstream service's database span can name the caller's handler. | Yes (multi-service traces only) |
-| The tree has no arrow-key navigation; every row is a tab stop. | Keyboard use of large traces is slow. | Yes |
-| Selecting a span from Explain or the Parent link does not scroll it into view; switching tabs resets collapsed nodes. | The selection can be off-screen. | Yes |
-| The `parent-cycle` gap kind has no short label in the tree. | The chip shows the raw kind (full wording in the tooltip). | Yes |
-| A 0 ms heuristic bar renders as a small dashed glyph. | Cosmetic. | Yes |
+### Running the sample
 
-## Samples, demo and E2E: deferred minor issues (Plan 5 final review)
-
-| Issue | Impact | Safe to defer? |
-|---|---|---|
-| On a cold NuGet cache or a slow machine, the parallel first builds can exceed the demo's 3-minute start wait. | "did not start"; running the demo again works. | Yes |
-| The `dotnet tool install` line has no `--version`. | A same-named package on nuget.org could be picked. | Yes (local feed first in practice) |
-| The source-mapping regression checks lambdas only indirectly. | A wrong lambda mapping would not be caught by that test. | Yes |
-
-Fixed in the cross-platform demo launcher (`scripts/demo.mjs`, wrapped by `scripts/demo.sh`): the launcher no longer
-depends on Linux-only tools (`ss`, `setsid`, `python3`, `curl`), checks .NET 10, Node, Docker and port availability up
-front, and aborts builds and readiness checks immediately on Ctrl+C while stopping all started process trees and the
-Postgres container.
+- **The sample shop needs Docker for PostgreSQL and discards its container on stop (`--rm`).** click-to-handler itself needs no Docker; re-run `node scripts/demo.mjs` when you want a clean sample database.
+- **On a cold NuGet cache or slow machine, the first parallel builds can exceed the demo's 3-minute start wait.** Run `node scripts/demo.mjs` a second time once packages are cached.
