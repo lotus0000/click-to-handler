@@ -5,6 +5,44 @@ namespace ClickToHandler.Collector;
 
 internal static class CollectorCli
 {
+    private static readonly HashSet<string> KnownOptions = new(
+        CollectorApp.Switches.Keys.Concat(["--urls", "--environment"]),
+        StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Splits an optional leading subcommand (e.g. "mcp") from the remaining option arguments.</summary>
+    public static (string? Command, string[] OptionArgs) SplitCommand(string[] args, IReadOnlySet<string> knownCommands)
+    {
+        if (args.Length > 0 && knownCommands.Contains(args[0]))
+            return (args[0], args[1..]);
+        return (null, args);
+    }
+
+    /// <summary>Rejects unknown options and stray positional words; allows known flags and colon-scoped config keys.</summary>
+    public static void ValidateOptions(string[] args)
+    {
+        for (var i = 0; i < args.Length; i++)
+        {
+            var arg = args[i];
+            if (!arg.StartsWith("--", StringComparison.Ordinal) || arg.Length <= 2)
+                throw new InvalidOperationException($"unknown option '{arg}'. Run click-to-handler --help to see the options.");
+
+            var eq = arg.IndexOf('=');
+            var name = eq >= 0 ? arg[..eq] : arg;
+            if (!IsAllowedOption(name))
+                throw new InvalidOperationException($"unknown option '{name}'. Run click-to-handler --help to see the options.");
+
+            if (eq < 0)
+            {
+                if (i + 1 >= args.Length)
+                    throw new InvalidOperationException($"option '{name}' requires a value. Run click-to-handler --help to see the options.");
+                i++;
+            }
+        }
+    }
+
+    private static bool IsAllowedOption(string name) =>
+        KnownOptions.Contains(name) || name.AsSpan(2).Contains(':');
+
     public static bool TryHandleMetaArgs(string[] args, TextWriter output, out int exitCode)
     {
         foreach (var arg in args)

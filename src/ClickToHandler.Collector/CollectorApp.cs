@@ -34,6 +34,9 @@ public static class CollectorApp
 
     public static WebApplication Create(string[] args, Action<WebApplicationBuilder>? configure = null)
     {
+        CollectorCli.ValidateOptions(args);
+        var started = false;
+
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             Args = args,
@@ -42,8 +45,8 @@ public static class CollectorApp
         });
         builder.Configuration.AddCommandLine(args, Switches.ToDictionary());
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
-        // Host logs startup bind failures with a full stack trace before StartAsync throws; Program.cs handles them cleanly.
-        builder.Logging.AddFilter("Microsoft.Extensions.Hosting.Internal.Host", LogLevel.None);
+        // Suppress Host's startup bind-failure stack trace while starting; once running, let Host log failing services.
+        builder.Logging.AddFilter("Microsoft.Extensions.Hosting.Internal.Host", level => started && level >= LogLevel.Warning);
         builder.Services.Configure<ConsoleLifetimeOptions>(o => o.SuppressStatusMessages = true);
         configure?.Invoke(builder);
 
@@ -70,6 +73,7 @@ public static class CollectorApp
         });
 
         var app = builder.Build();
+        app.Lifetime.ApplicationStarted.Register(() => Volatile.Write(ref started, true));
         if (options.PathBase is { } pathBase) app.UsePathBase(pathBase);
         // WebApplication adds routing at the very start unless it is added explicitly; it must run after the path base.
         app.UseRouting();
