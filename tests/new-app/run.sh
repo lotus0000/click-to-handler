@@ -12,7 +12,7 @@ fi
 
 work="$(native_path "$(mktemp -d)")"
 pids=()
-cleanup() {
+stop_processes() {
   for p in "${pids[@]:-}"; do
     if [ -n "$p" ]; then
       kill "$p" 2>/dev/null || true
@@ -23,6 +23,10 @@ cleanup() {
       wait "$p" 2>/dev/null || true
     fi
   done
+  pids=()
+}
+cleanup() {
+  stop_processes
   rm -rf "$work" 2>/dev/null || true
 }
 trap cleanup EXIT
@@ -80,7 +84,7 @@ const alloc = () => new Promise(res => {
 Promise.all([alloc(), alloc(), alloc()]).then(ps => console.log(ps.join(" ")));
 ')
 
-(cd "$work/app" && "$work/tool/click-to-handler" --urls "http://127.0.0.1:$collector_port") > "$work/collector.log" 2>&1 &
+(cd "$work/app" && exec "$work/tool/click-to-handler" --urls "http://127.0.0.1:$collector_port") > "$work/collector.log" 2>&1 &
 pids+=($!)
 
 ASPNETCORE_URLS="http://127.0.0.1:$api_port" \
@@ -93,7 +97,7 @@ pids+=($!)
   cd "$work/app/web"
   API_URL="http://127.0.0.1:$api_port" \
   CLICK_TO_HANDLER_COLLECTOR="http://127.0.0.1:$collector_port" \
-    npx vite --port "$web_port" --strictPort --host 127.0.0.1
+    exec npx vite --port "$web_port" --strictPort --host 127.0.0.1
 ) > "$work/web.log" 2>&1 &
 pids+=($!)
 
@@ -129,3 +133,23 @@ if grep -qE "optimized:.*click-to-handler/runtime" "$work/web.log"; then
   exit 1
 fi
 echo "PASS  Vite pre-bundled click-to-handler/runtime with no first-load reload"
+
+stop_processes
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) ;;   # Git Bash cannot see the command lines of Windows programs.
+  *)
+    # Report only. Never stop processes that were found by searching: a wrong pattern matches everything on the machine.
+    tag="$(basename "$work")"
+    for _ in $(seq 1 25); do
+      leftovers="$(pgrep -fl -- "${tag:?}" || true)"
+      [ -z "$leftovers" ] && break
+      sleep 0.2
+    done
+    if [ -n "$leftovers" ]; then
+      echo "FAIL  still running after the test:" >&2
+      printf '%s\n' "$leftovers" >&2
+      exit 1
+    fi
+    echo "PASS  nothing keeps running after the test"
+    ;;
+esac
