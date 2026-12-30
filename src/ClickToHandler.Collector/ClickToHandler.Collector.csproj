@@ -4,7 +4,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>click-to-handler</ToolCommandName>
     <PackageId>ClickToHandler</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Description>click-to-handler collector and viewer (local development tool).</Description>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>

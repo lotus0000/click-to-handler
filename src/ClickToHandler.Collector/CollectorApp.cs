@@ -7,7 +7,7 @@ namespace ClickToHandler.Collector;
 
 public static class CollectorApp
 {
-    public const string Version = "0.1.0";
+    public const string Version = "0.2.0";
     public const string IngestCors = "otlp-ingest";
 
     public static readonly IReadOnlyDictionary<string, string> Switches = new Dictionary<string, string>

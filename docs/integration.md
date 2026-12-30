@@ -24,7 +24,7 @@ Add a `nuget.config` next to your solution (or extend yours):
 
 ```xml
 <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.1.0" />
+  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" />
 </ItemGroup>
 <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
   <DefineConstants>$(DefineConstants);CLICK_TO_HANDLER</DefineConstants>
@@ -123,10 +123,10 @@ an error with status 500, and the exception itself is recorded on the endpoint, 
 
 ## Browser: `click-to-handler`
 
-`scripts/pack-local.sh` writes `artifacts/npm/click-to-handler-0.1.0.tgz`. Add it to your app:
+`scripts/pack-local.sh` writes `artifacts/npm/click-to-handler-0.2.0.tgz`. Add it to your app:
 
 ```bash
-npm install /path/to/click-to-handler/artifacts/npm/click-to-handler-0.1.0.tgz
+npm install /path/to/click-to-handler/artifacts/npm/click-to-handler-0.2.0.tgz
 ```
 
 Load the runtime in development only — production builds then contain none of it:

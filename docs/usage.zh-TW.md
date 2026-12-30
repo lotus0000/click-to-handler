@@ -8,10 +8,10 @@
 放在同一個 repo 的公開 Release。這不是 NuGet/npm registry 發佈；任何人都可以下載。
 原始碼與套件公開，但執行中的 collector 和應用程式 trace 仍需保護。不要把 GitHub token 寫進專案、prompt 或文件。
 
-下載頁：本 repo 的 Releases → v0.1.0 → Assets
-（瀏覽器下載不需 repo 存取權限）。NuGet 檔案是 `ClickToHandler.AspNetCore.0.1.0.nupkg`、
-`ClickToHandler.Otlp.0.1.0.nupkg`、`ClickToHandler.0.1.0.nupkg`；npm 檔案是
-`click-to-handler-0.1.0.tgz`。它們不在 nuget.org 或 npmjs.com，也尚未設定 private registry。
+下載頁：本 repo 的 Releases → v0.2.0 → Assets
+（瀏覽器下載不需 repo 存取權限）。NuGet 檔案是 `ClickToHandler.AspNetCore.0.2.0.nupkg`、
+`ClickToHandler.Otlp.0.2.0.nupkg`、`ClickToHandler.0.2.0.nupkg`；npm 檔案是
+`click-to-handler-0.2.0.tgz`。它們不在 nuget.org 或 npmjs.com，也尚未設定 private registry。
 
 若要用 CLI 下載，先安裝 GitHub CLI；若 CLI 要求登入，執行 `gh auth login`。
 執行前將 `<owner>` 換成本 repo 網址顯示的擁有者。
@@ -19,8 +19,8 @@
 ```bash
 gh repo clone <owner>/click-to-handler
 cd click-to-handler
-gh release download v0.1.0 --repo <owner>/click-to-handler --pattern '*.nupkg' --dir artifacts/nuget
-gh release download v0.1.0 --repo <owner>/click-to-handler --pattern '*.tgz' --dir artifacts/npm
+gh release download v0.2.0 --repo <owner>/click-to-handler --pattern '*.nupkg' --dir artifacts/nuget
+gh release download v0.2.0 --repo <owner>/click-to-handler --pattern '*.tgz' --dir artifacts/npm
 ```
 
 需要 .NET 10、Node 24；範例另需 Docker。安裝套件不代表自動啟動服務。
@@ -48,15 +48,15 @@ CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
 依照 [integration.md](integration.md) 操作：
 
 1. 在既有 `nuget.config` 加入下載後的 `artifacts/nuget` 絕對路徑，不移除既有來源。
-2. 僅 Debug 引用 `ClickToHandler.AspNetCore` 0.1.0，並設定 `CLICK_TO_HANDLER` compilation symbol。
+2. 僅 Debug 引用 `ClickToHandler.AspNetCore` 0.2.0，並設定 `CLICK_TO_HANDLER` compilation symbol。
 3. 在 `#if CLICK_TO_HANDLER` 內匯入 namespace 並呼叫 `builder.AddClickToHandler()`。
 4. 視需求加入 Minimal API handler span；不要移除既有權限、驗證或 tracing。
-5. 前端安裝 `artifacts/npm/click-to-handler-0.1.0.tgz`，只在 development 初始化 runtime。
+5. 前端安裝 `artifacts/npm/click-to-handler-0.2.0.tgz`，只在 development 初始化 runtime。
    僅代理 base-aware `click-to-handler/v1/traces`，不可代理 collector 的管理 API。
 6. 啟動 collector，`--source-root` 必須指向被觀察的 app，而不是 click-to-handler repo。
 
 ```bash
-dotnet tool install ClickToHandler --version 0.1.0 --tool-path ./artifacts/tool --add-source ./artifacts/nuget
+dotnet tool install ClickToHandler --version 0.2.0 --tool-path ./artifacts/tool --add-source ./artifacts/nuget
 ./artifacts/tool/click-to-handler --source-root /absolute/path/to/your-app
 ```
 

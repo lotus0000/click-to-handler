@@ -10,7 +10,7 @@ work="$(native_path "$(mktemp -d)")"
 trap 'rm -rf "$work" 2>/dev/null || true' EXIT
 
 "$root/scripts/pack-local.sh" > /dev/null
-export NUGET_PACKAGES="$work/packages"   # never reuse a stale cached 0.1.0
+export NUGET_PACKAGES="$work/packages"   # never reuse a stale cached 0.2.0
 fixture="$root/tests/release-fixture/ReleaseFixtureApp.csproj"
 for configuration in Debug Release; do
   dotnet publish "$fixture" -c "$configuration" -o "$work/$configuration" --nologo -v q > /dev/null

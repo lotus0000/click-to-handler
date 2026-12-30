@@ -20,7 +20,7 @@ if [ -z "${DOTNET_ROOT:-}" ]; then
   dotnet_dir="$(dirname "$(readlink -f "$(command -v dotnet)")")"
   export DOTNET_ROOT="$(native_path "$dotnet_dir")"
 fi
-dotnet tool install ClickToHandler --version 0.1.0 --tool-path "$work/tool" --add-source "$root/artifacts/nuget" > /dev/null
+dotnet tool install ClickToHandler --version 0.2.0 --tool-path "$work/tool" --add-source "$root/artifacts/nuget" > /dev/null
 
 free_port() {
   node -e 'import("node:net").then((n) => { const s = n.createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); }); })'
@@ -33,7 +33,7 @@ for _ in $(seq 1 50); do curl -sf "http://127.0.0.1:$port/api/info" > "$work/inf
 
 failed=0
 check() { if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; failed=1; fi; }
-check "tool answers api/info"                  'grep -q "\"version\":\"0.1.0\"" "$work/info.json"'
+check "tool answers api/info"                  'grep -q "\"version\":\"0.2.0\"" "$work/info.json"'
 set +e; "$work/tool/click-to-handler" --urls "http://0.0.0.0:$port" > "$work/refuse.log" 2>&1; refused=$?; set -e
 check "tool refuses a non-loopback address with exit code 2"  '[ "$refused" = 2 ] && grep -q "^click-to-handler: .*loopback" "$work/refuse.log"'
 check "the refusal is a message, not a crash"                 '! grep -q "Unhandled exception" "$work/refuse.log"'

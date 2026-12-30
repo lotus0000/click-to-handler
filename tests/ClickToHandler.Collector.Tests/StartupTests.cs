@@ -25,7 +25,7 @@ public class StartupTests
 
         var info = await host.Client.GetFromJsonAsync<JsonElement>("api/info");
 
-        Assert.Equal("0.1.0", info.GetProperty("version").GetString());
+        Assert.Equal("0.2.0", info.GetProperty("version").GetString());
         Assert.Equal([tempRoot], info.GetProperty("sourceRoots").EnumerateArray().Select(e => e.GetString()));
     }
 

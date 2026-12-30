@@ -6,7 +6,7 @@ internal static class ClickToHandlerDiagnostics
 {
     public const string SourceName = "ClickToHandler.Components";
 
-    public static readonly ActivitySource Source = new(SourceName, "0.1.0");
+    public static readonly ActivitySource Source = new(SourceName, "0.2.0");
 
     public static void Fail(Activity? activity, Exception exception)
     {

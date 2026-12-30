@@ -7,7 +7,7 @@
 
   <!-- click-to-handler: Debug builds only. -->
   <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-    <PackageReference Include="ClickToHandler.AspNetCore" Version="0.1.0" />
+    <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" />
   </ItemGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
     <DefineConstants>$(DefineConstants);CLICK_TO_HANDLER</DefineConstants>

@@ -6,15 +6,15 @@
 
 Source code is in the public repository `<owner>/click-to-handler`. NuGet packages
 and the npm tarball are attached to its
-`v0.1.0` Release (open this repository's Releases page).
+`v0.2.0` Release (open this repository's Releases page).
 Open the release page and expand **Assets**; browser downloads do not require repository access:
 
 | Type | Release asset |
 | --- | --- |
-| NuGet backend integration | `ClickToHandler.AspNetCore.0.1.0.nupkg` |
-| NuGet shared transport | `ClickToHandler.Otlp.0.1.0.nupkg` |
-| NuGet collector/tool | `ClickToHandler.0.1.0.nupkg` |
-| npm browser integration (`click-to-handler`) | `click-to-handler-0.1.0.tgz` |
+| NuGet backend integration | `ClickToHandler.AspNetCore.0.2.0.nupkg` |
+| NuGet shared transport | `ClickToHandler.Otlp.0.2.0.nupkg` |
+| NuGet collector/tool | `ClickToHandler.0.2.0.nupkg` |
+| npm browser integration (`click-to-handler`) | `click-to-handler-0.2.0.tgz` |
 
 These are public Release downloads, not registry publications. They are not
 published on nuget.org or npmjs.com, and no private package registry is configured.
@@ -27,8 +27,8 @@ Replace `<owner>` with the owner shown in the repository URL before running thes
 ```bash
 gh repo clone <owner>/click-to-handler
 cd click-to-handler
-gh release download v0.1.0 --repo <owner>/click-to-handler --pattern '*.nupkg' --dir artifacts/nuget
-gh release download v0.1.0 --repo <owner>/click-to-handler --pattern '*.tgz' --dir artifacts/npm
+gh release download v0.2.0 --repo <owner>/click-to-handler --pattern '*.nupkg' --dir artifacts/nuget
+gh release download v0.2.0 --repo <owner>/click-to-handler --pattern '*.tgz' --dir artifacts/npm
 ```
 
 Packages are now in `artifacts/nuget/` and `artifacts/npm/` inside your checkout.
@@ -64,7 +64,7 @@ Follow [integration.md](integration.md) for complete configuration examples:
 
 1. Add the absolute path of `artifacts/nuget` to your existing `nuget.config`.
    Preserve existing package sources.
-2. Reference `ClickToHandler.AspNetCore` version `0.1.0` only in Debug and define the
+2. Reference `ClickToHandler.AspNetCore` version `0.2.0` only in Debug and define the
    `CLICK_TO_HANDLER` compilation symbol.
 3. Import its namespace and call `builder.AddClickToHandler()` inside `#if CLICK_TO_HANDLER`.
 4. Optionally enable Minimal API handler spans. Preserve permissions, validation,
@@ -72,7 +72,7 @@ Follow [integration.md](integration.md) for complete configuration examples:
 5. Install the browser tarball from your application's frontend directory:
 
    ```bash
-   npm install /absolute/path/to/click-to-handler/artifacts/npm/click-to-handler-0.1.0.tgz
+   npm install /absolute/path/to/click-to-handler/artifacts/npm/click-to-handler-0.2.0.tgz
    ```
 
    Initialize it only in development. Proxy only the base-aware
@@ -83,7 +83,7 @@ Follow [integration.md](integration.md) for complete configuration examples:
 From the click-to-handler repository, install and start the packaged tool:
 
 ```bash
-dotnet tool install ClickToHandler --version 0.1.0 --tool-path ./artifacts/tool --add-source ./artifacts/nuget
+dotnet tool install ClickToHandler --version 0.2.0 --tool-path ./artifacts/tool --add-source ./artifacts/nuget
 ./artifacts/tool/click-to-handler --source-root /absolute/path/to/your-app
 ```
 
