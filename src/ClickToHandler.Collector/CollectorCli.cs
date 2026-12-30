@@ -71,6 +71,8 @@ internal static class CollectorCli
 
         Usage:
           click-to-handler [options]
+          click-to-handler mcp [options]   (for coding agents: they read the traces over stdin and stdout, MCP;
+                                           starts the viewer if none is running)
 
         Options:
           --urls <url>                Listening address (loopback only; default: http://127.0.0.1:4318)

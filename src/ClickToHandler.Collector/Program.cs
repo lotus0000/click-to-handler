@@ -1,6 +1,9 @@
 using ClickToHandler.Collector;
 using Microsoft.Extensions.DependencyInjection;
 
+if (args is ["mcp", .. var mcpArgs])
+    return await ClickToHandler.Collector.Agents.McpCommand.RunAsync(mcpArgs);
+
 if (CollectorCli.TryHandleMetaArgs(args, Console.Out, out var exitCode))
     return exitCode;
 
