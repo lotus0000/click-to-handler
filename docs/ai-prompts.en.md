@@ -14,7 +14,7 @@ evidence or collector output. The assistant must not pretend it has inspected tr
 Integrate click-to-handler into <absolute project path> for local Debug/Development only.
 The click-to-handler source repository is at <absolute click-to-handler path>.
 First read the applicable AGENTS.md files in both repositories, the project's
-PLAN/architecture documents, and click-to-handler's README.md, docs/integration.md,
+PLAN/architecture documents, and the click-to-handler README.md, docs/integration.md,
 docs/limitations.md, and docs/usage.zh-TW.md.
 Check git status first, preserve unrelated changes, and follow the project's
 branch and task rules.
@@ -45,7 +45,7 @@ Do not push, merge, deploy, or modify production services without explicit autho
 Investigate <problem description> in the project at <project path>.
 Reproduction steps: <steps>; expected behavior: <expected>; actual behavior: <actual>.
 click-to-handler evidence: <redacted span/trace data, error messages, or viewer screenshots>.
-First read the applicable repository instructions and click-to-handler's integration
+First read the applicable repository instructions and the click-to-handler integration
 and limitations documents.
 Distinguish recorded execution, routing metadata, heuristic correlation, and
 exception stack traces.

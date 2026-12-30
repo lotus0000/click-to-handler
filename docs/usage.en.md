@@ -99,7 +99,7 @@ dotnet run --project src/ClickToHandler.Collector -- --source-root /absolute/pat
 ## Local project-reference integration example
 
 If your application already uses a local ProjectReference, do not replace it with
-package references unnecessarily. First run `scripts/pack-local.sh` in click-to-handler
+package references unnecessarily. First run `scripts/pack-local.sh` in the click-to-handler repository
 to build the required assets. An application with its own development launcher
 may use the following pattern (the launcher is not provided by click-to-handler):
 
@@ -126,7 +126,7 @@ and custom tags can still contain sensitive information.
   the click-to-handler runtime.
 - Click the actual UI and verify new traces, success/failure status, source-file
   opening, and code-server paths.
-- Run `scripts/test-all.sh` in click-to-handler for automated checks. See
+- Run `scripts/test-all.sh` in the click-to-handler repository for automated checks. See
   [manual-checks.md](manual-checks.md) for manual acceptance.
 - If no traces appear, check collector startup, Debug/Development settings,
   proxy/base paths, and the application's OpenTelemetry sampling before assuming

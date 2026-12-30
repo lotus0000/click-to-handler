@@ -62,7 +62,7 @@ internal sealed class ClickToHandlerTracing(
 
     private ActivitySamplingResult Sample(ref ActivityCreationOptions<ActivityContext> options)
     {
-        if (Sdk.SuppressInstrumentation) return ActivitySamplingResult.None; // click-to-handler's own export calls
+        if (Sdk.SuppressInstrumentation) return ActivitySamplingResult.None; // own export calls
         var parentSampled = options.Parent.TraceFlags.HasFlag(ActivityTraceFlags.Recorded);
         if (!runtime.AppHasTracing)
             return parentSampled ? ActivitySamplingResult.AllDataAndRecorded : ActivitySamplingResult.AllData;

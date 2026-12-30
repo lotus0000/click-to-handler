@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Proves a target app's Release build contains no click-to-handler code or click-to-handler-only packages,
+# Proves a target app's Release build contains no click-to-handler code or packages only it depends on,
 # and keeps the app's own OpenTelemetry. Debug is checked too, so a broken fixture cannot pass silently.
 set -euo pipefail
 native_path() {
@@ -25,7 +25,7 @@ check "Release has no click-to-handler assemblies"                   '! ls "$wor
 # Exact names, not "click-to-handler": the build path itself (…/click-to-handler/…) is embedded in every assembly's PDB entry.
 check "Release deps.json never mentions click-to-handler packages"   '! grep -q "ClickToHandler\." "$work/Release/ReleaseFixtureApp.deps.json"'
 check "Release app assembly has no click-to-handler reference"       '! grep -aq "ClickToHandler.AspNetCore" "$work/Release/ReleaseFixtureApp.dll"'
-check "Release has no Google.Protobuf (click-to-handler-only here)"  '[ ! -f "$work/Release/Google.Protobuf.dll" ]'
+check "Release has no Google.Protobuf (only used by click-to-handler here)"  '[ ! -f "$work/Release/Google.Protobuf.dll" ]'
 check "Release keeps the app's OpenTelemetry.dll"             '[ -f "$work/Release/OpenTelemetry.dll" ]'
 check "Release keeps the app's OTLP exporter"                 '[ -f "$work/Release/OpenTelemetry.Exporter.OpenTelemetryProtocol.dll" ]'
 # The samples: Debug and Release published into separate folders from the same tree.

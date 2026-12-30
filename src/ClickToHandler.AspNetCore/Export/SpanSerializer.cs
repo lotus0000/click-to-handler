@@ -11,7 +11,7 @@ namespace ClickToHandler.AspNetCore.Export;
 internal sealed record SerializedSpan(string Scope, ProtoSpan Span);
 
 /// <summary>
-/// Copies a finished Activity into an OTLP span and applies click-to-handler's privacy rules during the copy.
+/// Copies a finished Activity into an OTLP span and applies the click-to-handler privacy rules during the copy.
 /// The Activity is never modified, so any other tracing pipeline in the app sees it exactly as before.
 /// </summary>
 internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts)

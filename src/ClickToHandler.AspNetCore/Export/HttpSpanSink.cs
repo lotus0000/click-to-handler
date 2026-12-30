@@ -34,7 +34,7 @@ internal sealed class HttpSpanSink : ISpanSink, IDisposable
     }
 
     /// <summary>
-    /// The handler's HTTP metrics go to a meter nobody listens to by name, so click-to-handler's own exports never appear in
+    /// The handler's HTTP metrics go to a meter nobody listens to by name, so exports from click-to-handler never appear in
     /// the app's <c>System.Net.Http</c> metrics.
     /// </summary>
     private sealed class PrivateMeterFactory : IMeterFactory
