@@ -1,9 +1,9 @@
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useMemo, type ReactNode } from 'react'
 import type { CollectorInfo, NodeView, SpanEvent, TraceView } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { clock, formatMs } from '@/model/time'
-import { ancestors, findNode, isError } from '@/model/tree'
+import { indexTree, isError } from '@/model/tree'
 import { CorrelationBadge, GapNote, KindTag, RoutingChip } from './badges'
 import { SourcePanel } from './SourcePanel'
 
@@ -14,8 +14,9 @@ export function Inspector({ view, spanId, info, dark, onSelect }: {
   dark: boolean
   onSelect: (spanId: string) => void
 }) {
-  const node = view && spanId ? findNode(view.roots, spanId) : undefined
-  if (!view || !node) {
+  const index = useMemo(() => (view ? indexTree(view.roots) : null), [view])
+  const node = index && spanId ? index.byId.get(spanId) : undefined
+  if (!view || !index || !node) {
     return (
       <aside aria-label="Inspector" className="p-6 text-sm text-muted-foreground">
         Select a span to see what it recorded.
@@ -23,9 +24,15 @@ export function Inspector({ view, spanId, info, dark, onSelect }: {
     )
   }
   const span = node.span
-  const parent = span.parentSpanId ? findNode(view.roots, span.parentSpanId) : undefined
+  const parent = span.parentSpanId ? index.byId.get(span.parentSpanId) : undefined
   // Only a method that is recorded as executed is named as where this span ran.
-  const owner = ancestors(view.roots, span.spanId).reverse().find(a => a.code?.evidence === 'executed')
+  let owner: NodeView | undefined
+  for (let cur = index.parentById.get(span.spanId); cur; cur = index.parentById.get(cur.span.spanId)) {
+    if (cur.code?.evidence === 'executed') {
+      owner = cur
+      break
+    }
+  }
 
   return (
     <aside aria-label="Inspector" className="flex min-h-0 min-w-0 flex-1 flex-col">

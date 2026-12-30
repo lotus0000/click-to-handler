@@ -118,16 +118,16 @@ export function App({ live = signalRLive }: { live?: LiveSource }) {
     }
   }, [traceId, refresh])
 
-  const choose = (id: string) => {
+  const choose = useCallback((id: string) => {
     setFollow(false)
     setTraceId(id)
     setSpanId(null)
-  }
+  }, [])
 
-  const showSpan = (id: string) => {
+  const showSpan = useCallback((id: string) => {
     setTab('execution')
     setSpanId(id)
-  }
+  }, [])
 
   const shown = view && view.summary.traceId === traceId ? view : null
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { NodeView, TraceSummary } from '../src/api/types'
-import { followTarget, hasServer, matches, MAX_TRACES, mergeSummaries, statusTone } from '../src/model/activity'
+import { followTarget, hasServer, matchesTerm, MAX_TRACES, mergeSummaries, statusTone } from '../src/model/activity'
 import { clock, formatMs, offsetMs, shortId } from '../src/model/time'
-import { ancestors, defaultSelection, findNode, isError, rows, totalMs, traceOrigin } from '../src/model/tree'
+import { defaultSelection, findNode, indexTree, isError, rows, traceBounds } from '../src/model/tree'
 import { failure, heuristic, success, summaries } from './support'
 
 const summary = (traceId: string, startUnixNano: string, server = true): TraceSummary => ({
@@ -48,14 +48,15 @@ describe('activity', () => {
     expect(hasServer(summaries.find(s => s.traceId === heuristic.summary.traceId)!)).toBe(true)
   })
 
-  it('filters on interaction, request, status and trace id', () => {
+  it('filters on interaction, request, status and trace id without throwing on missing fields', () => {
     const s = success.summary
-    expect(matches(s, 'create')).toBe(true)
-    expect(matches(s, '/api/orders')).toBe(true)
-    expect(matches(s, '201')).toBe(true)
-    expect(matches(s, s.traceId.slice(0, 6))).toBe(true)
-    expect(matches(s, 'nothing-like-this')).toBe(false)
-    expect(matches(s, '  ')).toBe(true)
+    expect(matchesTerm(s, 'create')).toBe(true)
+    expect(matchesTerm(s, '/api/orders')).toBe(true)
+    expect(matchesTerm(s, '201')).toBe(true)
+    expect(matchesTerm(s, s.traceId.slice(0, 6))).toBe(true)
+    expect(matchesTerm(s, 'nothing-like-this')).toBe(false)
+    expect(matchesTerm(s, '')).toBe(true)
+    expect(matchesTerm({ ...s, interaction: undefined as unknown as null, traceId: undefined as unknown as string }, 'xyz')).toBe(false)
   })
 
   it('status tone reflects errors, client errors and missing status', () => {
@@ -67,16 +68,16 @@ describe('activity', () => {
 })
 
 describe('tree', () => {
-  it('flattens in time order with depth, offsets and the total', () => {
-    const origin = traceOrigin(success.roots)
-    const list = rows(success.roots, new Set(), 200)
+  it('flattens in time order with depth, offsets and bounds', () => {
+    const bounds = traceBounds(success.roots)
+    const list = rows(success.roots, new Set(), 200, bounds.origin)
     expect(list.map(r => [r.node.kind, r.depth])).toEqual([
       ['interaction', 0], ['browser-request', 1], ['server', 2], ['endpoint', 3], ['handler', 4],
       ['database', 5], ['database', 5], ['http-client', 5],
     ])
     expect(list[0].offsetMs).toBe(0)
     expect(list[4].offsetMs).toBe(4)
-    expect(totalMs(success.roots, origin)).toBe(62)
+    expect(bounds.totalMs).toBe(62)
   })
 
   it('collapsing a node hides its descendants only', () => {
@@ -97,11 +98,15 @@ describe('tree', () => {
     expect(isError(byKind('handler').node)).toBe(true)
   })
 
-  it('finds nodes, their ancestors, and a sensible default selection', () => {
+  it('indexes nodes and parents, finds nodes, and picks a sensible default selection', () => {
     const handler = rows(success.roots, new Set(), 200)[4].node
     const database = rows(success.roots, new Set(), 200)[5].node
+    const index = indexTree(success.roots)
     expect(findNode(success.roots, handler.span.spanId)).toBe(handler)
-    expect(ancestors(success.roots, database.span.spanId).map(n => n.kind)).toEqual(['interaction', 'browser-request', 'server', 'endpoint', 'handler'])
+    expect(index.byId.get(handler.span.spanId)).toBe(handler)
+    const chain: string[] = []
+    for (let cur = index.parentById.get(database.span.spanId); cur; cur = index.parentById.get(cur.span.spanId)) chain.push(cur.kind)
+    expect(chain.reverse()).toEqual(['interaction', 'browser-request', 'server', 'endpoint', 'handler'])
     expect(defaultSelection(success.roots)).toBe(handler.span.spanId)
     // No executed method in the heuristic trace: the first server span is selected.
     expect(findNode(heuristic.roots, defaultSelection(heuristic.roots)!)!.kind).toBe('server')
@@ -114,11 +119,10 @@ describe('tree', () => {
     const roots = [node]
 
     const started = performance.now()
-    const origin = traceOrigin(roots)
-    totalMs(roots, origin)
-    rows(roots, new Set(), 200)
+    const { origin } = traceBounds(roots)
+    rows(roots, new Set(), 200, origin)
     findNode(roots, base.span.spanId)
-    ancestors(roots, base.span.spanId)
+    indexTree(roots)
     defaultSelection(roots)
     expect(performance.now() - started).toBeLessThan(60)
   })
@@ -126,6 +130,75 @@ describe('tree', () => {
   it('handles nodes whose parent never arrived as extra roots', () => {
     expect(heuristic.roots.length).toBeGreaterThan(1)
     const orphan = heuristic.roots.find(r => r.gaps.some(g => g.kind === 'missing-parent'))!
-    expect(ancestors(heuristic.roots, orphan.span.spanId)).toEqual([])
+    expect(indexTree(heuristic.roots).parentById.get(orphan.span.spanId)).toBeUndefined()
+  })
+
+  it('handles a 5,000-deep chain without overflowing the call stack', () => {
+    const base = success.roots[0]
+    let node: NodeView = { ...base, children: [] }
+    for (let i = 0; i < 5000; i++) node = { ...base, span: { ...base.span, spanId: `d${i}` }, children: [node] }
+    const list = rows([node], new Set(), 200)
+    expect(list).toHaveLength(5001)
+    expect(list[5000].depth).toBe(5000)
+  })
+
+  it('iterative rows/bounds match reference recursive implementation on 2,000 generated trees', () => {
+    const base = success.roots[0]
+    let seed = 1337
+    const next = (max: number) => {
+      seed = (seed * 1664525 + 1013904223) >>> 0
+      return seed % max
+    }
+    const refRows = (roots: NodeView[], collapsed: ReadonlySet<string>, slowMs: number) => {
+      const origin = traceBounds(roots).origin
+      const out: ReturnType<typeof rows> = []
+      const byStartBig = (a: NodeView, b: NodeView) => {
+        const d = BigInt(a.span.startUnixNano) - BigInt(b.span.startUnixNano)
+        return d < 0n ? -1 : d > 0n ? 1 : 0
+      }
+      const visit = (nodes: NodeView[], depth: number) => {
+        for (const node of [...nodes].sort(byStartBig)) {
+          out.push({
+            node,
+            depth,
+            hasChildren: node.children.length > 0,
+            offsetMs: offsetMs(node.span.startUnixNano, origin),
+            durationMs: node.span.durationMs,
+            error: isError(node),
+            slow: node.span.durationMs >= slowMs,
+          })
+          if (!collapsed.has(node.span.spanId)) visit(node.children, depth + 1)
+        }
+      }
+      visit(roots, 0)
+      return out
+    }
+
+    for (let t = 0; t < 2000; t++) {
+      const count = 1 + next(18)
+      const nodes: NodeView[] = []
+      const roots: NodeView[] = []
+      const collapsed = new Set<string>()
+      for (let i = 0; i < count; i++) {
+        const start = 1700000000000000000n + BigInt(next(500)) * 1_000_000n
+        const dur = next(300)
+        const n: NodeView = {
+          ...base,
+          span: {
+            ...base.span,
+            spanId: `t${t}s${i}`,
+            startUnixNano: String(start),
+            endUnixNano: String(start + BigInt(dur) * 1_000_000n),
+            durationMs: dur,
+          },
+          children: [],
+        }
+        nodes.push(n)
+        if (i === 0 || next(4) === 0) roots.push(n)
+        else nodes[next(i)].children.push(n)
+        if (next(5) === 0) collapsed.add(n.span.spanId)
+      }
+      expect(rows(roots, collapsed, 100)).toEqual(refRows(roots, collapsed, 100))
+    }
   })
 })

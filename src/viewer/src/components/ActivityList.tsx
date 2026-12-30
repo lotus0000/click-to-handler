@@ -1,8 +1,9 @@
+import { memo, useMemo } from 'react'
 import type { TraceSummary } from '@/api/types'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
-import { hasServer, matches } from '@/model/activity'
+import { hasServer, matchesTerm } from '@/model/activity'
 import { clock, formatMs, shortId } from '@/model/time'
 import { CorrelationBadge, StatusText } from './badges'
 
@@ -13,7 +14,11 @@ export function ActivityList({ summaries, selected, filter, onFilter, onSelect }
   onFilter: (filter: string) => void
   onSelect: (traceId: string) => void
 }) {
-  const visible = summaries.filter(s => matches(s, filter))
+  const visible = useMemo(() => {
+    const term = filter.trim().toLowerCase()
+    return term ? summaries.filter(s => matchesTerm(s, term)) : summaries
+  }, [summaries, filter])
+
   return (
     <aside aria-label="Recent activity" className="flex min-h-0 flex-col">
       <div className="flex items-baseline justify-between px-4 pt-3 pb-2">
@@ -35,35 +40,7 @@ export function ActivityList({ summaries, selected, filter, onFilter, onSelect }
         ) : (
           <ul className="space-y-0.5 px-2 pb-2">
             {visible.map(s => (
-              <li key={s.traceId}>
-                <button
-                  type="button"
-                  aria-current={s.traceId === selected ? 'true' : undefined}
-                  onClick={() => onSelect(s.traceId)}
-                  className={cn(
-                    'grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-2 text-left text-sm hover:bg-accent',
-                    s.traceId === selected && 'bg-accent',
-                  )}
-                >
-                  <span className="font-mono text-xs text-muted-foreground">{clock(s.startUnixNano)}</span>
-                  <span className="flex min-w-0 items-center gap-1.5">
-                    <span className="truncate">{s.interaction ?? 'No interaction'}</span>
-                    {s.correlation === 'heuristic' && <CorrelationBadge kind="heuristic" />}
-                  </span>
-                  <span className="text-right font-mono text-xs text-muted-foreground">{formatMs(s.durationMs)}</span>
-                  <span />
-                  <span className="truncate font-mono text-xs text-muted-foreground">
-                    {hasServer(s) ? `${s.method ?? ''} ${s.route ?? ''}`.trim() : 'no server span'}
-                  </span>
-                  <span className="text-right">
-                    <StatusText summary={s} />
-                  </span>
-                  <span />
-                  <span className="col-span-2 truncate font-mono text-[11px] text-muted-foreground" title={s.traceId}>
-                    {shortId(s.traceId)}
-                  </span>
-                </button>
-              </li>
+              <ActivityRow key={s.traceId} summary={s} selected={s.traceId === selected} onSelect={onSelect} />
             ))}
           </ul>
         )}
@@ -71,3 +48,41 @@ export function ActivityList({ summaries, selected, filter, onFilter, onSelect }
     </aside>
   )
 }
+
+const ActivityRow = memo(function ActivityRow({ summary: s, selected, onSelect }: {
+  summary: TraceSummary
+  selected: boolean
+  onSelect: (traceId: string) => void
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        aria-current={selected ? 'true' : undefined}
+        onClick={() => onSelect(s.traceId)}
+        className={cn(
+          'grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-2 text-left text-sm hover:bg-accent',
+          selected && 'bg-accent',
+        )}
+      >
+        <span className="font-mono text-xs text-muted-foreground">{clock(s.startUnixNano)}</span>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="truncate">{s.interaction ?? 'No interaction'}</span>
+          {s.correlation === 'heuristic' && <CorrelationBadge kind="heuristic" />}
+        </span>
+        <span className="text-right font-mono text-xs text-muted-foreground">{formatMs(s.durationMs)}</span>
+        <span />
+        <span className="truncate font-mono text-xs text-muted-foreground">
+          {hasServer(s) ? `${s.method ?? ''} ${s.route ?? ''}`.trim() : 'no server span'}
+        </span>
+        <span className="text-right">
+          <StatusText summary={s} />
+        </span>
+        <span />
+        <span className="col-span-2 truncate font-mono text-[11px] text-muted-foreground" title={s.traceId}>
+          {shortId(s.traceId)}
+        </span>
+      </button>
+    </li>
+  )
+})

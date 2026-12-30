@@ -3,6 +3,12 @@ export function offsetMs(startUnixNano: string, origin: bigint): number {
   return Number(BigInt(startUnixNano) - origin) / 1_000_000
 }
 
+/** Exact order for non-negative decimal nanosecond strings without allocating BigInts. */
+export function compareNanos(a: string, b: string): number {
+  if (a.length !== b.length) return a.length - b.length
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
 export function formatMs(ms: number): string {
   return ms >= 1000 ? `${(ms / 1000).toFixed(2)} s` : `${ms.toFixed(1)} ms`
 }

@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { formatMs } from '@/model/time'
-import { rows, totalMs, traceOrigin, type Row } from '@/model/tree'
+import { rows, traceBounds, type Row } from '@/model/tree'
 import { CorrelationBadge, GapChip, KindTag, RoutingChip } from './badges'
 
 // Indentation stops growing here so deep chains keep room for names; the real depth is shown instead.
@@ -20,8 +20,9 @@ export function ExecutionTree({ view, selected, onSelect, slowMs }: {
   slowMs: number
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
-  const total = useMemo(() => Math.max(totalMs(view.roots, traceOrigin(view.roots)), 0.001), [view])
-  const list = useMemo(() => rows(view.roots, collapsed, slowMs), [view, collapsed, slowMs])
+  const bounds = useMemo(() => traceBounds(view.roots), [view])
+  const total = Math.max(bounds.totalMs, 0.001)
+  const list = useMemo(() => rows(view.roots, collapsed, slowMs, bounds.origin), [view, collapsed, slowMs, bounds.origin])
   const toggle = useCallback(
     (spanId: string) =>
       setCollapsed(current => {
@@ -115,7 +116,7 @@ const TreeRow = memo(function TreeRow({ row, total, selected, collapsed, onToggl
       aria-expanded={row.hasChildren ? !collapsed : undefined}
       onClick={() => onSelect(spanId)}
       onKeyDown={onKeyDown}
-      className={cn(columns, 'cursor-pointer items-start px-4 py-1 text-sm outline-none hover:bg-accent/60 focus-visible:bg-accent', selected && 'bg-accent')}
+      className={cn(columns, 'ca-tree-row cursor-pointer items-start px-4 py-1 text-sm outline-none hover:bg-accent/60 focus-visible:bg-accent', selected && 'bg-accent')}
     >
       <div className="min-w-0 overflow-hidden" style={{ paddingLeft: Math.min(row.depth, MAX_INDENT_LEVELS) * INDENT_PX }}>
         <div className={cn('flex min-w-0 items-center gap-1.5', heuristic && 'border-l border-dashed border-heuristic pl-1.5')}>

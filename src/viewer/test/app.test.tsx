@@ -101,6 +101,17 @@ describe('app', () => {
     expect(await screen.findByText(/no longer in the collector/)).toBeInTheDocument()
   })
 
+  it('shows the server detail message when loading a trace fails', async () => {
+    const detail = 'This trace is nested more than 2,000 levels deep and cannot be shown.'
+    stubCollector({
+      [`api/traces/${heuristic.summary.traceId}`]: () =>
+        Response.json({ detail }, { status: 500, headers: { 'content-type': 'application/problem+json' } }),
+    })
+    render(<App live={new FakeLive()} />)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(detail)
+  })
+
   it('filters the list', async () => {
     stubCollector()
     render(<App live={new FakeLive()} />)
