@@ -17,5 +17,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="CodeAtlas.Collector.Tests" />
+    <InternalsVisibleTo Include="CodeAtlas.Benchmarks" />
   </ItemGroup>
 </Project>

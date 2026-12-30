@@ -12,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="CodeAtlas.AspNetCore.Tests" />
+    <InternalsVisibleTo Include="CodeAtlas.Benchmarks" />
   </ItemGroup>
 </Project>

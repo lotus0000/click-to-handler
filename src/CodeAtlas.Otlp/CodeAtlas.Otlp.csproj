@@ -16,5 +16,6 @@
     <InternalsVisibleTo Include="CodeAtlas.Otlp.Tests" />
     <InternalsVisibleTo Include="CodeAtlas.AspNetCore.Tests" />
     <InternalsVisibleTo Include="CodeAtlas.Collector.Tests" />
+    <InternalsVisibleTo Include="CodeAtlas.Benchmarks" />
   </ItemGroup>
 </Project>
