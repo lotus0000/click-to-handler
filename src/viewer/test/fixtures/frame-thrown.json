@@ -1,0 +1,16 @@
+{
+  "location": {
+    "found": true,
+    "reason": null,
+    "file": "/repo/app/Stock.cs",
+    "relativePath": "app/Stock.cs",
+    "displayStart": 9,
+    "displayEnd": 9,
+    "navigationLine": 9,
+    "executableLines": [],
+    "kind": "frame",
+    "stateMachine": false,
+    "mapping": "stack trace"
+  },
+  "text": "using System;\n\nnamespace Fixture;\n\npublic class Stock\n{\n    public void Reserve(string sku)\n    {\n        throw new InvalidOperationException($\"Out of stock: {sku}\");\n    }\n}\n"
+}

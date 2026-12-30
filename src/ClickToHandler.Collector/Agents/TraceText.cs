@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text;
-using System.Text.RegularExpressions;
 using ClickToHandler.Collector.Analysis;
 using ClickToHandler.Collector.Source;
 using ClickToHandler.Collector.Store;
@@ -18,10 +17,9 @@ internal sealed record TextContext(Func<CodeRef, SourceLocation> Locate, Func<st
 /// what <see cref="TraceAnalyzer"/> and <see cref="Explainer"/> state. Everything that comes from the app is data: it is
 /// cleaned, cut, and (labels and messages) quoted.
 /// </summary>
-internal static partial class TraceText
+internal static class TraceText
 {
     public const int MaxStepLines = 120;
-    private const int MaxFrames = 5;
     private const int MaxFailures = 5;
     private const int MaxCauses = 3;
     private const int MaxGapsOfAKind = 5;
@@ -96,7 +94,7 @@ internal static partial class TraceText
         {
             var status = summary.StatusCode ?? Status(server ?? First(spans, "browser-request")!);
             line.Append(" → ").Append(status is null ? "status not recorded" : status.Value.ToString(CultureInfo.InvariantCulture));
-            if (server is null) line.Append(", no server step recorded");
+            if (server is null) line.Append(summary.OtherOrigin is not { StatusCode: not null } ? ", no server step recorded" : ", its server steps are a separate entry");
             if (requests > 1) line.Append($", and {requests - 1} more request{(requests == 2 ? "" : "s")}");
         }
         return line.Append($", {Duration(summary.DurationMs)}, {Age(summary, context.Now)}").ToString();
@@ -157,17 +155,16 @@ internal static partial class TraceText
 
     private static string FailureTitle(Tree tree, int index, int place)
     {
-        var routing = place >= 0 && tree.Routing.TryGetValue(tree.Nodes[place].Span.SpanId, out var r) ? r : null;
         if (!tree.Failed[index])
         {
             var where = place < 0 ? tree.Labels[index] : tree.Labels[place] + tree.Place(place);
-            return $"An exception was recorded in {where}. The step itself did not fail." + (routing is null ? "" : $" {routing}");
+            return $"An exception was recorded in {where}. The step itself did not fail.";
         }
         if (place < 0) return $"FAILED in {tree.Labels[index]}";
         var placeText = tree.Labels[place] + tree.Place(place);
         if (tree.Failed[place])
-            return $"FAILED in {placeText}" + (routing is null ? "" : $". {routing}");
-        return $"A step failed inside {placeText}. The {tree.Nodes[place].Kind} itself did not fail." + (routing is null ? "" : $" {routing}");
+            return $"FAILED in {placeText}";
+        return $"A step failed inside {placeText}. The {tree.Nodes[place].Kind} itself did not fail.";
     }
 
     /// <summary>
@@ -217,83 +214,15 @@ internal static partial class TraceText
         for (var i = index; i >= 0 && tree.Nodes[i].Span.Service == service; i = tree.Parents[i])
         {
             if (tree.Nodes[i].Span.Events.LastOrDefault(e => e.Name == "exception" && KeyOf(e) == key) is not { } e) continue;
-            var stack = StackBody(e);
-            if (stack.Length == 0) continue;
-            causes ??= Causes(stack);
-            var frames = Frames(stack, tree.Context);
+            if (StackFrames.Body(e).Length == 0) continue;
+            causes ??= [.. StackFrames.Causes(e).Take(MaxCauses).Select(c => $"  caused by {TypeName(c.Type)}: {Quote(c.Message)}")];
+            var frames = StackFrames.Own(e, tree.Context.PathOf);
             if (frames.Count == 0) continue;
             text.AddRange(causes);
-            text.AddRange(frames);
+            text.AddRange(frames.Select(f => $"  at {(f.Function.Length == 0 ? "" : Clean(f.Function) + ", ")}{Clean(f.Path)}:{f.Line}"));
             return;
         }
         if (causes is not null) text.AddRange(causes);
-    }
-
-    /// <summary>Skips the leading "Type: message" header of the outer exception so a multi-line message cannot look like frames or causes.</summary>
-    private static string StackBody(SpanEventRecord e)
-    {
-        var stack = Text(e, "exception.stacktrace");
-        if (stack.Length == 0) return "";
-        var type = Text(e, "exception.type");
-        if (type.Length == 0) return stack;
-        var normalized = stack.Replace("\r\n", "\n");
-        if (!normalized.StartsWith(type, StringComparison.Ordinal)) return stack;
-        var pos = type.Length;
-        if (pos + 2 < normalized.Length && normalized[pos] == ' ' && normalized[pos + 1] == '(')
-        {
-            var close = normalized.IndexOf(')', pos + 2);
-            if (close < 0) return stack;
-            pos = close + 1;
-        }
-        var message = Text(e, "exception.message").Replace("\r\n", "\n");
-        if (normalized[pos..].StartsWith(": ", StringComparison.Ordinal))
-        {
-            pos += 2;
-            if (!normalized[pos..].StartsWith(message, StringComparison.Ordinal)) return stack;
-            pos += message.Length;
-        }
-        else if (message.Length > 0) return stack;
-        if (pos < normalized.Length && normalized[pos] == '\n') pos++;
-        return normalized[pos..];
-    }
-
-    [GeneratedRegex(@"^\s*---> (?:\(Inner Exception #\d+\) )?(?<type>[^\s:(]+)(?: \([^)]*\))?(?:: (?<message>.*))?$")]
-    private static partial Regex CauseLine();
-
-    [GeneratedRegex(@"^\s+at (?<method>.+?) in (?<file>.+):line (?<line>\d+)\s*$")]
-    private static partial Regex FrameLine();
-
-    private static List<string> Causes(string stack)
-    {
-        var causes = new List<string>();
-        foreach (var line in stack.Split('\n'))
-        {
-            if (causes.Count == MaxCauses) break;
-            if (CauseLine().Match(line.TrimEnd('\r')) is { Success: true } m)
-                causes.Add($"  caused by {TypeName(m.Groups["type"].Value)}: {Quote(m.Groups["message"].Value)}");
-        }
-        return causes;
-    }
-
-    /// <summary>
-    /// The frames an agent can open, innermost first (the order .NET writes them in). An async method appears again for each
-    /// place that passes the exception on; only its innermost line is kept.
-    /// </summary>
-    private static List<string> Frames(string stack, TextContext context)
-    {
-        var frames = new List<string>();
-        string? previous = null;
-        foreach (var line in stack.Split('\n'))
-        {
-            if (frames.Count == MaxFrames) break;
-            if (FrameLine().Match(line.TrimEnd('\r')) is not { Success: true } m) continue;
-            var method = m.Groups["method"].Value;
-            if (method == previous || method.StartsWith("ClickToHandler.AspNetCore.", StringComparison.Ordinal)) continue;
-            if (context.PathOf(m.Groups["file"].Value) is not { } path) continue;
-            previous = method;
-            frames.Add($"  at {Clean(MethodName(method))}, {Clean(path)}:{m.Groups["line"].Value}");
-        }
-        return frames;
     }
 
     // ---- steps
@@ -410,8 +339,20 @@ internal static partial class TraceText
         if (view.Truncated) lines.Add("Some steps: this trace has more steps than the viewer keeps.");
         lines.AddRange(view.Explanation.Where(l => l.Kind == "sampling").Select(l => l.Text));
 
-        // A gap's first sentence is about its step; the rest explains the kind of gap and is said once.
-        var gaps = tree.Nodes.SelectMany((node, index) => node.Gaps.Select(gap => (index, node.Span.DurationMs, gap.Kind, Parts: Split(gap.Message))));
+        // What every healthy trace has is said once, not for each step.
+        var routed = tree.Nodes.Where(n => tree.Routing.Contains(n.Span.SpanId)).Select(n => Clean(n.Code!.Place ?? n.Code.Function)).Distinct().ToList();
+        if (routed.Count > 0)
+            lines.Add($"Routed to {string.Join(", ", routed.Take(MaxGapsOfAKind))}{(routed.Count > MaxGapsOfAKind ? " and others" : "")}; whether {(routed.Count == 1 ? "it" : "they")} ran is not recorded."
+                + (tree.Nodes.Any(n => n.Gaps.Any(g => g.Kind == "handler-not-recorded")) ? " " + TraceAnalyzer.HandlerNotRecorded : ""));
+        var uncovered = tree.Nodes.SelectMany((node, index) => node.Gaps.Where(g => g.Kind == "uncovered-time").Select(gap => (index, gap))).ToList();
+        if (uncovered.Count > 0)
+        {
+            var most = uncovered.MaxBy(u => u.gap.Ms);
+            lines.Add($"{tree.Labels[most.index]}: {most.gap.Message}" + (uncovered.Count > 1 ? " Other steps have less of such time." : ""));
+        }
+
+        // Of the other gaps, the first sentence is about the step; the rest explains the kind of gap and is said once.
+        var gaps = tree.Nodes.SelectMany((node, index) => node.Gaps.Where(g => g.Kind is not ("uncovered-time" or "handler-not-recorded")).Select(gap => (index, node.Span.DurationMs, gap.Kind, Parts: Split(gap.Message))));
         foreach (var group in gaps.GroupBy(g => (g.Kind, g.Parts.Common)))
         {
             var members = group.OrderByDescending(g => g.DurationMs).ToList();
@@ -477,40 +418,10 @@ internal static partial class TraceText
 
     private static string RequestName(SpanRecord span) =>
         span.Attributes.GetValueOrDefault("http.request.method") is string method
-            ? $"{method} {span.Attributes.GetValueOrDefault("http.route") ?? span.Attributes.GetValueOrDefault("url.path") ?? span.Attributes.GetValueOrDefault("url.full") ?? "(address not recorded)"}"
+            ? $"{method} {span.Attributes.GetValueOrDefault(TraceAnalyzer.OriginAttribute)}{span.Attributes.GetValueOrDefault("http.route") ?? span.Attributes.GetValueOrDefault("url.path") ?? span.Attributes.GetValueOrDefault("url.full") ?? "(address not recorded)"}"
             : span.Name;
 
     private static string TypeName(string type) => type.Length == 0 ? "Exception" : Clean(type[(type.LastIndexOf('.') + 1)..]);
-
-    [GeneratedRegex(@"<[^.]*>g__(\w+)\|\w+")]
-    private static partial Regex LocalFunction();
-
-    [GeneratedRegex(@"\.<>c(__DisplayClass\w+)?(?=\.)")]
-    private static partial Regex ClosureType();
-
-    [GeneratedRegex(@"\.<<Main>\$>b__\w+")]
-    private static partial Regex TopLevelLambda();
-
-    [GeneratedRegex(@"<([^<>.]+)>b__\w+")]
-    private static partial Regex Lambda();
-
-    /// <summary>
-    /// "Shop.Orders.OrderService.CreateAsync(String sku)" → "OrderService.CreateAsync". Lambdas and local functions get the
-    /// names that the app's own spans use: "OrderEndpoints.Map (lambda)", "Program.Greet".
-    /// </summary>
-    internal static string MethodName(string method)
-    {
-        // A parameter list follows the name directly; " (lambda)" is a part of the name.
-        var parenthesis = method.IndexOf('(');
-        var name = parenthesis > 0 && method[parenthesis - 1] != ' ' ? method[..parenthesis] : method;
-        // What the compiler makes of local functions and lambdas: "<<Main>$>g__Greet|0_0", "<>c.<Map>b__0".
-        name = ClosureType().Replace(LocalFunction().Replace(name, "$1"), "");
-        name = Lambda().Replace(TopLevelLambda().Replace(name, " (lambda)"), "$1 (lambda)");
-        var constructor = name.EndsWith("..ctor", StringComparison.Ordinal) ? "..ctor" : "";
-        var parts = name[..^constructor.Length].Split('.');
-        var take = constructor.Length > 0 ? 1 : 2;
-        return string.Join('.', parts[Math.Max(0, parts.Length - take)..]) + constructor;
-    }
 
     /// <summary>The trace as flat arrays (pre-order), so that very deep traces need no recursion.</summary>
     private sealed class Tree
@@ -528,8 +439,8 @@ internal static partial class TraceText
         public bool[] FailedBelow { get; }
         public int[] Sizes { get; }
         public int Services { get; }
-        /// <summary>The explainer's sentence for each step that was only routed to.</summary>
-        public Dictionary<string, string> Routing { get; } = [];
+        /// <summary>The steps whose method was only routed to, as the explainer sees it.</summary>
+        public HashSet<string> Routing { get; } = [];
 
         public Tree(TraceView view, TextContext context)
         {
@@ -561,7 +472,7 @@ internal static partial class TraceText
             }
             Services = Nodes.Where(n => n.Kind == "server").Select(n => n.Span.Service).Distinct().Count();
             foreach (var line in view.Explanation)
-                if (line.Kind == "routing") Routing[line.SpanIds[0]] = Clean(line.Text);
+                if (line.Kind == "routing") Routing.Add(line.SpanIds[0]);
         }
 
         public bool HasFailure(int index) => Failed[index] || FailedBelow[index];
@@ -611,9 +522,9 @@ internal static partial class TraceText
         }
 
         public string StepPlace(int index) =>
-            Nodes[index].Code?.Evidence == "executed" ? Place(index)
-            : Routing.TryGetValue(Nodes[index].Span.SpanId, out var routing) ? $"{Place(index)}. {routing}"
-            : "";
+            Nodes[index].Code?.Evidence is "executed" or "stack" || Routing.Contains(Nodes[index].Span.SpanId)
+                ? Place(index) + (Nodes[index].Code?.Evidence == "stack" ? ", ran: the stack trace names it" : "")
+                : "";
 
         private static string Label(NodeView node)
         {
@@ -625,7 +536,7 @@ internal static partial class TraceText
                 "server" => "server " + Clean(RequestName(span)) + Answer(span),
                 "http-client" => "outgoing " + Clean(RequestName(span)) + Answer(span),
                 "endpoint" => "endpoint " + Clean(Without(Without(span.Name, "endpoint "), "HTTP: ")),
-                "handler" or "action" => $"{node.Kind} " + Clean(node.Code is { Function.Length: > 0 } code ? MethodName(code.Function) : Without(span.Name, node.Kind + " ")),
+                "handler" or "action" => $"{node.Kind} " + Clean(node.Code is { Function.Length: > 0 } code ? code.Place ?? StackFrames.MethodName(code.Function) : Without(span.Name, node.Kind + " ")),
                 "database" => "database " + Clean(span.Name),
                 _ => "step " + Clean(span.Name),
             };

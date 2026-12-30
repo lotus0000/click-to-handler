@@ -77,6 +77,18 @@ describe('XMLHttpRequest heuristic correlation', () => {
     expect(named(current.spans(), 'GET /v1/orders')).toHaveLength(1)
   })
 
+  it('a request to another origin on this computer is recorded without a header', async () => {
+    current = start()
+    button().click()
+
+    await sendXhr('GET', 'https://localhost:7042/api/orders')
+
+    const [client] = named(current.spans(), 'GET https://localhost:7042/api/orders')
+    expect(client.attributes['click_to_handler.request.origin']).toBe('https://localhost:7042')
+    expect(client.attributes['http.response.status_code']).toBe(200)
+    expect([...xhr!.calls[0].headers.keys()]).toEqual([])
+  })
+
   it('requests that already carry a traceparent are left alone', async () => {
     current = start()
     const existing = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'

@@ -10,7 +10,8 @@
     "statusCode": 500,
     "hasError": true,
     "spanCount": 6,
-    "sampling": "click-to-handler"
+    "sampling": "click-to-handler",
+    "otherOrigin": null
   },
   "roots": [
     {
@@ -43,7 +44,7 @@
       "gaps": [
         {
           "kind": "uncovered-time",
-          "message": "2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+          "message": "2.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
           "ms": 2
         }
       ],
@@ -80,7 +81,7 @@
           "gaps": [
             {
               "kind": "uncovered-time",
-              "message": "2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+              "message": "2.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
               "ms": 2
             }
           ],
@@ -118,7 +119,7 @@
               "gaps": [
                 {
                   "kind": "uncovered-time",
-                  "message": "2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+                  "message": "2.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
                   "ms": 2
                 }
               ],
@@ -159,12 +160,13 @@
                     "mvid": "0f0f0f0f-0000-4000-8000-000000000001",
                     "token": 100663299,
                     "function": "Fixture.Orders.LoadAsync",
-                    "evidence": "routing"
+                    "evidence": "routing",
+                    "place": null
                   },
                   "gaps": [
                     {
                       "kind": "uncovered-time",
-                      "message": "3.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+                      "message": "3.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
                       "ms": 3
                     }
                   ],
@@ -215,12 +217,13 @@
                         "mvid": "0f0f0f0f-0000-4000-8000-000000000001",
                         "token": 100663299,
                         "function": "Fixture.Orders.LoadAsync",
-                        "evidence": "executed"
+                        "evidence": "executed",
+                        "place": null
                       },
                       "gaps": [
                         {
                           "kind": "uncovered-time",
-                          "message": "4.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+                          "message": "4.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
                           "ms": 4
                         }
                       ],
@@ -255,17 +258,42 @@
                           "correlation": null,
                           "code": null,
                           "gaps": [],
-                          "children": []
+                          "children": [],
+                          "exceptions": []
+                        }
+                      ],
+                      "exceptions": [
+                        {
+                          "frames": [
+                            {
+                              "function": "Stock.Reserve",
+                              "path": "app/Stock.cs",
+                              "line": 9,
+                              "thrown": true,
+                              "inMethod": false
+                            },
+                            {
+                              "function": "Orders.LoadAsync",
+                              "path": "app/Fixture.cs",
+                              "line": 15,
+                              "thrown": false,
+                              "inMethod": true
+                            }
+                          ]
                         }
                       ]
                     }
-                  ]
+                  ],
+                  "exceptions": []
                 }
-              ]
+              ],
+              "exceptions": []
             }
-          ]
+          ],
+          "exceptions": []
         }
-      ]
+      ],
+      "exceptions": []
     }
   ],
   "truncated": false,
@@ -316,35 +344,35 @@
     },
     {
       "kind": "visibility",
-      "text": "interaction: Create order: 2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+      "text": "interaction: Create order: 2.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
       "spanIds": [
         "0000000000000201"
       ]
     },
     {
       "kind": "visibility",
-      "text": "POST /api/orders: 2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+      "text": "POST /api/orders: 2.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
       "spanIds": [
         "0000000000000202"
       ]
     },
     {
       "kind": "visibility",
-      "text": "POST /api/orders: 2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+      "text": "POST /api/orders: 2.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
       "spanIds": [
         "0000000000000203"
       ]
     },
     {
       "kind": "visibility",
-      "text": "endpoint POST /api/orders: 3.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+      "text": "endpoint POST /api/orders: 3.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
       "spanIds": [
         "0000000000000204"
       ]
     },
     {
       "kind": "visibility",
-      "text": "handler Orders.LoadAsync: 4.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+      "text": "handler Orders.LoadAsync: 4.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
       "spanIds": [
         "0000000000000205"
       ]

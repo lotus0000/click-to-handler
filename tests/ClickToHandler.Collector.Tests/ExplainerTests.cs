@@ -105,7 +105,7 @@ public class ExplainerTests
         var view = View(sampling: "app");
 
         // handler 4–56 ms; its children cover 5–15, 16–40, 41–45 and 46–55 → 5.0 ms uncovered.
-        Assert.Contains("handler OrderEndpoints.Create: 5.0 ms of this span is not covered", Text(view, "visibility"));
+        Assert.Contains("handler OrderEndpoints.Create: 5.0 ms were spent in this step itself", Text(view, "visibility"));
         Assert.Equal("Only requests that your app's own sampler records are visible.", Text(view, "sampling"));
     }
 

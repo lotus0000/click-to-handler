@@ -37,6 +37,12 @@ export default defineConfig({
       timeout: 240_000,
     },
     {
+      command: `dotnet run --project ${q(`${repo}/tests/e2e/OtherOriginApi`)} --no-launch-profile`,
+      url: `${urls.otherOrigin}ready`,
+      env: { ...sampleEnv(ports.otherOrigin), PageOrigin: urls.app.replace(/\/$/, '') },
+      timeout: 240_000,
+    },
+    {
       command: `npx vite --port ${ports.web} --strictPort --host 127.0.0.1`,
       cwd: `${repo}/samples/MinimalApiSample.Web`,
       url: urls.app,

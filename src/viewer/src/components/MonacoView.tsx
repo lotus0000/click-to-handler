@@ -15,16 +15,19 @@ export interface MonacoViewProps {
   navigationLine: number
   executableLines: number[]
   dark: boolean
+  /** Marks the shown lines in the error colour: a line of a stack trace. */
+  error?: boolean
+  language?: string
 }
 
-export default function MonacoView({ text, displayStart, displayEnd, navigationLine, executableLines, dark }: MonacoViewProps) {
+export default function MonacoView({ text, displayStart, displayEnd, navigationLine, executableLines, dark, error = false, language = 'csharp' }: MonacoViewProps) {
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
 
   useEffect(() => {
     const instance = monaco.editor.create(host.current!, {
       value: text,
-      language: 'csharp',
+      language,
       readOnly: true,
       domReadOnly: true,
       minimap: { enabled: false },
@@ -54,16 +57,17 @@ export default function MonacoView({ text, displayStart, displayEnd, navigationL
     const instance = editor.current
     if (!instance) return
     const decorations = instance.createDecorationsCollection([
-      { range: new monaco.Range(displayStart, 1, displayEnd, 1), options: { isWholeLine: true, className: 'cth-declaration' } },
+      { range: new monaco.Range(displayStart, 1, displayEnd, 1), options: { isWholeLine: true, className: error ? 'cth-thrown' : 'cth-declaration' } },
       ...executableLines.map(line => ({
         range: new monaco.Range(line, 1, line, 1),
         options: { glyphMarginClassName: 'cth-executable', glyphMarginHoverMessage: { value: 'Executable line (from the PDB)' } },
       })),
     ])
-    instance.revealLineNearTop(navigationLine)
+    if (error) instance.revealLineInCenter(navigationLine)
+    else instance.revealLineNearTop(navigationLine)
     instance.setPosition({ lineNumber: navigationLine, column: 1 })
     return () => decorations.clear()
-  }, [text, displayStart, displayEnd, navigationLine, executableLines])
+  }, [text, displayStart, displayEnd, navigationLine, executableLines, error])
 
   return <div ref={host} className="h-full w-full" />
 }

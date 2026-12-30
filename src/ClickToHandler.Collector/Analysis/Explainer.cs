@@ -9,6 +9,7 @@ namespace ClickToHandler.Collector.Analysis;
 public static class Explainer
 {
     private static string Ms(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
+    private static string Sentence(string? text) => text is not null && text.EndsWith('.') ? text : text + ".";
 
     public static IReadOnlyList<ExplainLine> Explain(TraceSummary summary, IReadOnlyList<NodeView> roots)
     {
@@ -94,14 +95,16 @@ public static class Explainer
         {
             var node = nodes[i];
             if (node.Code?.Evidence == "executed")
-                lines.Add(new("executed", $"Executed {node.Code.Function} ({node.Kind}).", [node.Span.SpanId]));
+                lines.Add(new("executed", $"Executed {node.Code.Place ?? node.Code.Function} ({node.Kind}).", [node.Span.SpanId]));
+            else if (node.Code?.Evidence == "stack")
+                lines.Add(new("executed", $"{node.Code.Place ?? node.Code.Function} ran: the stack trace names it.", [node.Span.SpanId]));
         }
 
         for (var i = 0; i < nodes.Count; i++)
         {
             var node = nodes[i];
             if (node.Code?.Evidence == "routing" && !hasExecutedDescendant[i])
-                lines.Add(new("routing", $"Routed to {node.Code.Function}; whether it ran is not recorded.", [node.Span.SpanId]));
+                lines.Add(new("routing", $"Routed to {node.Code.Place ?? node.Code.Function}; whether it ran is not recorded.", [node.Span.SpanId]));
         }
 
         if (database is { Count: > 0 })
@@ -152,7 +155,7 @@ public static class Explainer
             var slowestIds = new string[slowest.Length];
             for (var i = 0; i < slowest.Length; i++)
             {
-                slowestText[i] = $"{slowest[i].Span.Name} ({Ms(slowest[i].Span.DurationMs)} ms)";
+                slowestText[i] = $"{TraceAnalyzer.NameOf(slowest[i])} ({Ms(slowest[i].Span.DurationMs)} ms)";
                 slowestIds[i] = slowest[i].Span.SpanId;
             }
             lines.Add(new("slowest", $"Slowest recorded operations: {string.Join(", ", slowestText)}.", slowestIds));
@@ -167,7 +170,7 @@ public static class Explainer
                 var ev = events[j];
                 if (ev.Name == "exception")
                     lines.Add(new("exception",
-                        $"{node.Span.Name} recorded {ev.Attributes.GetValueOrDefault("exception.type")}: {ev.Attributes.GetValueOrDefault("exception.message")}.",
+                        $"{TraceAnalyzer.NameOf(node)} recorded {ev.Attributes.GetValueOrDefault("exception.type")}: {Sentence(ev.Attributes.GetValueOrDefault("exception.message") as string)}",
                         [node.Span.SpanId]));
             }
         }
@@ -177,7 +180,7 @@ public static class Explainer
             var node = nodes[i];
             var gaps = node.Gaps;
             for (var j = 0; j < gaps.Count; j++)
-                lines.Add(new("visibility", $"{node.Span.Name}: {gaps[j].Message}", [node.Span.SpanId]));
+                lines.Add(new("visibility", $"{TraceAnalyzer.NameOf(node)}: {gaps[j].Message}", [node.Span.SpanId]));
         }
 
         if (summary.Sampling == "app")

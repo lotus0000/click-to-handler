@@ -1,4 +1,4 @@
-import type { CodeRef, CollectorInfo, OpenResult, SourceResponse, TraceSummary, TraceView } from './types'
+import type { CodeRef, CollectorInfo, FrameRef, OpenResult, SourceResponse, TraceSummary, TraceView } from './types'
 
 /** Every request is relative to the page, so the viewer works under a path base such as /absproxy/4318/. */
 export const apiUrl = (path: string) => new URL(path, document.baseURI).href
@@ -43,6 +43,11 @@ export function getSource(code: CodeRef) {
   return getJson<SourceResponse>(`api/source?${query}`)
 }
 
+export function getFrameSource(frame: FrameRef) {
+  const query = new URLSearchParams({ trace: frame.trace, span: frame.span, exception: String(frame.exception), frame: String(frame.frame) })
+  return getJson<SourceResponse>(`api/source/frame?${query}`)
+}
+
 let session: Promise<string> | undefined
 
 export function resetSessionToken() {
@@ -50,7 +55,11 @@ export function resetSessionToken() {
 }
 
 /** Asks the collector to open the method in the configured editor. Only the identity is sent; the collector finds the file. */
-export async function openInEditor(code: CodeRef): Promise<OpenResult> {
+export const openInEditor = (code: CodeRef) => open('api/open', { assembly: code.assembly, mvid: code.mvid, token: code.token })
+
+export const openFrameInEditor = ({ trace, span, exception, frame }: FrameRef) => open('api/open/frame', { trace, span, exception, frame })
+
+async function open(path: string, body: object): Promise<OpenResult> {
   for (let attempt = 0; ; attempt++) {
     session ??= getJson<{ token: string }>('api/session').then(
       s => s.token,
@@ -60,10 +69,10 @@ export async function openInEditor(code: CodeRef): Promise<OpenResult> {
         throw error
       },
     )
-    const response = await fetch(apiUrl('api/open'), {
+    const response = await fetch(apiUrl(path), {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'X-Click-To-Handler-Token': await session },
-      body: JSON.stringify({ assembly: code.assembly, mvid: code.mvid, token: code.token }),
+      body: JSON.stringify(body),
     })
     // A restarted collector has a new token: fetch it and try once more.
     if (response.status === 401 && attempt === 0) {

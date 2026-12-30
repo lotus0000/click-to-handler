@@ -20,6 +20,10 @@ internal sealed class AgentTrace(int id = 1, double startMs = 0)
     public string Request(string? parent, int? status = 201, double end = 60, string path = "/api/orders") => Add("web", "click-to-handler-web", parent, "POST " + path, SpanKind.Client, 1, end,
         status is { } s ? [("http.request.method", "POST"), ("url.path", path), ("http.response.status_code", s)] : [("http.request.method", "POST"), ("url.path", path)]);
 
+    /// <summary>A request that the browser sent to another origin without a header, so no server step can join it.</summary>
+    public string OtherOrigin(string? parent, string origin = "https://localhost:7042") => Add("web", "click-to-handler-web", parent, "POST /api/orders", SpanKind.Client, 1, 60,
+        ("http.request.method", "POST"), ("url.path", "/api/orders"), ("click_to_handler.request.origin", origin), ("http.response.status_code", 201));
+
     public string Server(string? parent, int status = 201, string service = "shop", string route = "/api/orders") => Add(service, "Microsoft.AspNetCore", parent, "POST " + route, SpanKind.Server, 2, 58,
         ("http.request.method", "POST"), ("http.route", route), ("http.response.status_code", status));
 

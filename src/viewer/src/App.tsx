@@ -5,14 +5,14 @@ import { getInfo, getTrace, getTraces } from '@/api/client'
 import { signalRLive, type LiveSource, type LiveState } from '@/api/live'
 import type { CollectorInfo, TraceSummary, TraceView } from '@/api/types'
 import { ActivityList } from '@/components/ActivityList'
-import { CorrelationBadge, StatusText } from '@/components/badges'
+import { TimingBadge, StatusText } from '@/components/badges'
 import { ExecutionTree } from '@/components/ExecutionTree'
 import { ExplainView } from '@/components/ExplainView'
 import { Inspector } from '@/components/Inspector'
 import { TopBar } from '@/components/TopBar'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { followTarget, hasServer, mergeSummaries } from '@/model/activity'
+import { followTarget, mergeSummaries, requestText } from '@/model/activity'
 import { formatMs } from '@/model/time'
 import { defaultSelection, findNode } from '@/model/tree'
 import { useTheme } from '@/theme'
@@ -187,9 +187,9 @@ function TraceHeader({ summary, truncated }: { summary: TraceSummary; truncated:
     <div className="border-b">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
         <span className="font-medium">{summary.interaction ?? 'No interaction'}</span>
-        {summary.correlation && <CorrelationBadge kind={summary.correlation} />}
+        <TimingBadge correlation={summary.correlation} />
         <ArrowRight className="size-4 text-muted-foreground" aria-hidden />
-        <span className="font-mono text-sm">{hasServer(summary) ? `${summary.method ?? ''} ${summary.route ?? ''}`.trim() : 'no server span'}</span>
+        <span className="font-mono text-sm">{requestText(summary)}</span>
         <StatusText summary={summary} />
         <span className="text-sm text-muted-foreground">
           {formatMs(summary.durationMs)} · {summary.spanCount} spans

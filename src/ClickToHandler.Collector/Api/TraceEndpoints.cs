@@ -28,10 +28,10 @@ internal static class TraceEndpoints
         app.MapGet("/api/traces", (Store.TraceStore store, int? limit) =>
             store.RecentSummaries(Math.Clamp(limit ?? 50, 1, 500)));
 
-        app.MapGet("/api/traces/{traceId}", (string traceId, Store.TraceStore store, IOptions<JsonOptions> json) =>
+        app.MapGet("/api/traces/{traceId}", (string traceId, Store.TraceStore store, Source.SourceLookup source, IOptions<JsonOptions> json) =>
         {
             if (!store.TryGet(traceId, out var spans, out var truncated)) return Results.NotFound();
-            var view = Analysis.TraceAnalyzer.Analyze(traceId, spans, truncated, DateTimeOffset.UtcNow);
+            var view = Analysis.TraceAnalyzer.Analyze(traceId, spans, truncated, DateTimeOffset.UtcNow, source);
             try
             {
                 return Results.Bytes(ToJson(view, spans.Count, json.Value.SerializerOptions), "application/json; charset=utf-8");

@@ -17,7 +17,10 @@ export interface ClickToHandlerOptions {
   serviceName: string
   /** Requests started this long after a click/submit are linked to it heuristically. Default 1000 ms. */
   windowMs?: number
-  /** Cross-origin URLs (prefix or RegExp) that may receive a traceparent header. Same-origin always may. */
+  /**
+   * Cross-origin URLs (prefix or RegExp) that may receive a traceparent header. Same-origin always may. Requests to other
+   * origins on this computer are recorded without it.
+   */
   propagateTo?: Array<string | RegExp>
   /** Use button/link text as interaction labels. Default true. */
   textLabels?: boolean
@@ -62,9 +65,15 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
   const xhrMeta = new WeakMap<XMLHttpRequest, XhrMeta>()
 
   const resolve = (input: RequestInfo | URL) => new URL(input instanceof Request ? input.url : String(input), location.href)
-  const traceable = (url: URL) =>
-    url.href !== collectorUrl &&
-    (url.origin === location.origin || propagateTo.some(p => (typeof p === 'string' ? url.href.startsWith(p) : p.test(url.href))))
+  /**
+   * "join": the request gets a traceparent header, so the server's steps join it. "record": it goes to another origin on
+   * this computer and is recorded, but sent exactly as the app made it: a new header could make its CORS check fail.
+   */
+  const modeOf = (url: URL): 'join' | 'record' | undefined => {
+    if (url.href === collectorUrl) return undefined
+    if (url.origin === location.origin || propagateTo.some(p => (typeof p === 'string' ? url.href.startsWith(p) : p.test(url.href)))) return 'join'
+    return onThisComputer(url) && !isTelemetry(url) ? 'record' : undefined
+  }
 
   const windowMs = options.windowMs ?? 1000
   const textLabels = options.textLabels ?? true
@@ -104,8 +113,8 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
     const recent = recentPending()
     if (!recent) return original(input, init)
     const request = input instanceof Request ? input : undefined
-    // Checked here too, so an untraceable request (collector, cross-origin) never creates the interaction span.
-    if (headersCarryTrace(init?.headers ?? request?.headers) || !traceable(resolve(input))) return original(input, init)
+    // Checked here too, so an untraceable request (collector, a site elsewhere) never creates the interaction span.
+    if (headersCarryTrace(init?.headers ?? request?.headers) || !modeOf(resolve(input))) return original(input, init)
     return tracedFetch(heuristicSpan(recent), 'heuristic', input, init)
   }
 
@@ -119,10 +128,17 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
   }
 
   function startClient(parent: Span, correlation: string, method: string, url: URL): Span {
-    return tracer.startSpan(`${method} ${url.pathname}`, {
+    // Only a request that the server cannot join says where it went.
+    const origin = modeOf(url) === 'record' ? url.origin : undefined
+    return tracer.startSpan(`${method} ${origin ?? ''}${url.pathname}`, {
       kind: SpanKind.CLIENT,
       // Path only: query strings and fragments may hold sensitive values.
-      attributes: { 'http.request.method': method, 'url.path': url.pathname, 'click_to_handler.correlation': correlation },
+      attributes: {
+        'http.request.method': method,
+        'url.path': url.pathname,
+        'click_to_handler.correlation': correlation,
+        ...(origin && { 'click_to_handler.request.origin': origin }),
+      },
     }, trace.setSpan(ROOT_CONTEXT, parent))
   }
 
@@ -135,13 +151,15 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
 
   async function tracedFetch(parent: Span, correlation: string, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const url = resolve(input)
-    if (!traceable(url)) return original(input, init)
+    const mode = modeOf(url)
+    if (!mode) return original(input, init)
     const request = input instanceof Request ? input : undefined
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
     const span = startClient(parent, correlation, method, url)
-    const headers = withTraceHeaders(init?.headers, request, traceHeaders(span))
     try {
-      const response = await original(input, { ...init, headers })
+      const response = mode === 'record'
+        ? await original(input, init)
+        : await original(input, { ...init, headers: withTraceHeaders(init?.headers, request, traceHeaders(span)) })
       endClient(span, response.status)
       return response
     } catch (error) {
@@ -169,15 +187,19 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
       const recent = handle ? null : recentPending()
       if (!handle && !recent) return config
       const url = axiosUrl(config)
-      if (!traceable(url) || (!handle && axiosCarriesTrace(config.headers))) return config
+      const mode = modeOf(url)
+      if (!mode || (!handle && axiosCarriesTrace(config.headers))) return config
+      // Axios sends through XMLHttpRequest or fetch: without a header to recognise, the request would be recorded there again.
+      if (mode === 'record' && !handle) return config
       const parent = handle ? handle.span : heuristicSpan(recent!)
       const span = startClient(parent, handle ? 'explicit' : 'heuristic', (config.method ?? 'get').toUpperCase(), url)
+      ;(config as AxiosLikeConfig & { [axiosSpan]?: Span })[axiosSpan] = span
+      if (mode === 'record') return config
       const carrier = traceHeaders(span)
       const headers = config.headers as { set?: (key: string, value: string) => void } | Record<string, string> | undefined
       if (headers && typeof (headers as { set?: unknown }).set === 'function')
         for (const [key, value] of Object.entries(carrier)) (headers as { set: (k: string, v: string) => void }).set(key, value)
       else config.headers = { ...(headers as Record<string, string> | undefined), ...carrier }
-      ;(config as AxiosLikeConfig & { [axiosSpan]?: Span })[axiosSpan] = span
       return config
     },
     afterAxiosResponse(config, status, error) {
@@ -230,9 +252,10 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
     } catch {
       return pass()
     }
-    if (meta.hasTraceparent || !traceable(url)) return pass()
+    const mode = modeOf(url)
+    if (meta.hasTraceparent || !mode) return pass()
     const span = startClient(heuristicSpan(recent), 'heuristic', meta.method, url)
-    const carrier = traceHeaders(span)
+    const carrier = mode === 'join' ? traceHeaders(span) : {}
     const listeners = new AbortController()
     let ended = false
     const finish = (status: number, error?: unknown) => {
@@ -282,6 +305,16 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
   active = handle
   return handle
 }
+
+/** A loopback name, or the page's own host name with another port or scheme. */
+function onThisComputer(url: URL): boolean {
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false
+  const host = url.hostname
+  return host === 'localhost' || host.endsWith('.localhost') || host === '127.0.0.1' || host === '[::1]' || host === location.hostname
+}
+
+/** The app's own OpenTelemetry export to a local collector is not something a click asked for. */
+const isTelemetry = (url: URL) => /\/v1\/(traces|metrics|logs)$/.test(url.pathname)
 
 /**
  * The OTLP exporter sends through `fetch.__original`. When the app has wrapped fetch (auth headers, error toasts),

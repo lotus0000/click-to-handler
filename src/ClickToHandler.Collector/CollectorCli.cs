@@ -79,7 +79,8 @@ internal static class CollectorCli
           --source-root <paths>       Comma-separated source folders (default: current directory)
           --public-url <url>          Public address when behind a path proxy (e.g. https://code.example.com/absproxy/4318/)
           --allowed-origin <origins>  Comma-separated browser origins allowed for direct OTLP posts
-          --editor <kind>             Editor launcher: auto (default), code-server, vscode, cursor, rider, or none
+          --editor <kind>             Editor launcher: auto (default), code-server, vscode, cursor, rider, or none;
+                                     also the command of another VS Code-based editor, such as codium
           --editor-command <path>     Full path to the editor command-line launcher
           -h, --help                  Show this help and exit
           --version                   Show version and exit

@@ -1,35 +1,39 @@
 import { TriangleAlert } from 'lucide-react'
-import type { Gap, TraceSummary } from '@/api/types'
+import { Fragment } from 'react'
+import type { CodeRef, Gap, TraceSummary } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
-import { statusTone } from '@/model/activity'
-import { formatMs } from '@/model/time'
+import { statusOf, statusTone } from '@/model/activity'
+import { shortFunction } from '@/model/tree'
 import { cn } from '@/lib/utils'
 
-/** "Shop.OrderEndpoints.Create" → "OrderEndpoints.Create". */
-export const shortFunction = (fn: string) => fn.split('.').slice(-2).join('.')
-
-export function CorrelationBadge({ kind }: { kind: string }) {
-  return kind === 'heuristic' ? (
-    <Badge variant="outline" title="Linked by timing, not proven" className="border-dashed border-heuristic text-heuristic">
-      heuristic
-    </Badge>
-  ) : (
-    <Badge variant="outline" className="text-muted-foreground">
-      {kind}
+/** Marks a link by timing. An exact link needs no mark. */
+export function TimingBadge({ correlation }: { correlation: string | null }) {
+  if (correlation !== 'heuristic') return null
+  return (
+    <Badge variant="outline" title="A request that starts within a second after a click is joined to it" className="text-muted-foreground">
+      linked by timing
     </Badge>
   )
 }
 
-export function RoutingChip({ fn }: { fn: string }) {
+/** The method a route points to. When a recorded stack trace names it too, it did run. */
+export function RoutingChip({ code }: { code: CodeRef }) {
+  const ran = code.evidence === 'stack'
   return (
     <Badge
       variant="outline"
-      title="Routing metadata: the route points here; whether it ran is not recorded"
-      className="h-4.5 max-w-full border-routing/40 bg-routing-soft px-1.5 font-mono text-[11px] text-routing"
+      title={ran ? 'The route points to this method, and the stack trace names it: it ran.' : 'The route points to this method.'}
+      className={cn('h-4.5 max-w-full px-1.5 font-mono text-[11px]', ran ? 'border-executed/40 text-executed' : 'border-routing/40 bg-routing-soft text-routing')}
     >
-      <span className="truncate">route → {shortFunction(fn)}</span>
+      <span className="truncate">route → {code.place ?? shortFunction(code.function)}</span>
     </Badge>
   )
+}
+
+/** Text from the collector: `code` between backticks is set as code. */
+export function Prose({ text }: { text: string }) {
+  return text.split('`').map((part, i) =>
+    i % 2 === 1 ? <code key={i} className="font-mono text-[0.95em] break-words text-foreground">{part}</code> : <Fragment key={i}>{part}</Fragment>)
 }
 
 export function KindTag({ kind }: { kind: string }) {
@@ -48,28 +52,22 @@ export function StatusText({ summary }: { summary: TraceSummary }) {
         tone === 'unknown' && 'text-muted-foreground',
       )}
     >
-      {summary.statusCode ?? (summary.hasError ? 'error' : '—')}
+      {statusOf(summary) ?? (summary.hasError ? 'error' : '—')}
     </span>
   )
 }
 
-const normalGapKinds = new Set(['uncovered-time', 'handler-not-recorded'])
+const normalGapKinds = new Set(['uncovered-time', 'handler-not-recorded', 'other-origin'])
 
-/** Gaps the user may have to fix (yellow with triangle); uncovered-time and handler-not-recorded are normal. */
+/** Gaps the user may have to fix (yellow with triangle, also in the tree); the others belong to a healthy request and are only in the details. */
 export const isWarningGap = (kind: string) => !normalGapKinds.has(kind)
-
-/** In the tree, uncovered-time is shown only when it is at least 20% of the whole trace; other gaps always show. */
-export function gapShownInTree(gap: Gap, totalMs: number): boolean {
-  if (gap.kind !== 'uncovered-time') return true
-  return gap.ms != null && totalMs > 0 && gap.ms * 5 >= totalMs
-}
 
 export function GapNote({ gap }: { gap: Gap }) {
   if (!isWarningGap(gap.kind)) {
     return (
       <p className="text-xs text-muted-foreground">
         <span className="sr-only">Not visible: </span>
-        {gap.message}
+        <Prose text={gap.message} />
       </p>
     )
   }
@@ -78,36 +76,23 @@ export function GapNote({ gap }: { gap: Gap }) {
       <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden />
       <span>
         <span className="sr-only">Not visible: </span>
-        {gap.message}
+        <Prose text={gap.message} />
       </span>
     </p>
   )
 }
 
 const gapLabels: Record<string, string> = {
-  'uncovered-time': 'time not covered',
   'no-server-span': 'no server span',
   'missing-parent': 'parent not received',
-  'handler-not-recorded': 'handler not recorded',
 }
 
 /** Compact form for the tree: a short label; the collector's full wording is the tooltip and is read by screen readers. */
 export function GapChip({ gap }: { gap: Gap }) {
-  const label = gap.kind === 'uncovered-time' && gap.ms != null
-    ? `${formatMs(gap.ms)} not recorded`
-    : (gapLabels[gap.kind] ?? gap.kind)
-  if (!isWarningGap(gap.kind)) {
-    return (
-      <span title={gap.message} className="inline-flex items-center text-[11px] text-muted-foreground">
-        <span aria-hidden>{label}</span>
-        <span className="sr-only">{gap.message}</span>
-      </span>
-    )
-  }
   return (
     <span title={gap.message} className="inline-flex items-center gap-1 rounded border border-gap/40 px-1.5 text-[11px] text-gap">
       <TriangleAlert className="size-3 shrink-0" aria-hidden />
-      <span aria-hidden>{label}</span>
+      <span aria-hidden>{gapLabels[gap.kind] ?? gap.kind}</span>
       <span className="sr-only">{gap.message}</span>
     </span>
   )

@@ -1,10 +1,11 @@
 import { useMemo } from 'react'
-import type { TraceView } from '@/api/types'
+import type { ExplainLine, TraceView } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { shortId } from '@/model/time'
-import { indexTree } from '@/model/tree'
+import { displayName, indexTree } from '@/model/tree'
+import { isWarningGap, Prose } from './badges'
 
 // Order: entry point → executed code → database and HTTP → slowest → exceptions → visibility gaps.
 const sections = [
@@ -28,12 +29,15 @@ const tags: Record<string, { label: string; className?: string }> = {
   http: { label: 'http' },
   slowest: { label: 'slowest' },
   exception: { label: 'exception', className: 'border-error/40 text-error' },
-  visibility: { label: 'not visible', className: 'border-gap/40 text-gap' },
+  visibility: { label: 'not visible' },
   sampling: { label: 'sampling', className: 'border-gap/40 text-gap' },
 }
 
 export function ExplainView({ view, onSelectSpan }: { view: TraceView; onSelectSpan: (spanId: string) => void }) {
   const byId = useMemo(() => indexTree(view.roots).byId, [view])
+  // What belongs to every healthy request stays calm.
+  const isProblem = (line: ExplainLine) =>
+    line.kind === 'visibility' && line.spanIds.some(id => byId.get(id)?.gaps.some(g => isWarningGap(g.kind) && line.text.endsWith(g.message)))
   const groups = useMemo(() => {
     const byKind = new Map<string, TraceView['explanation']>()
     const other: TraceView['explanation'] = []
@@ -69,11 +73,11 @@ export function ExplainView({ view, onSelectSpan }: { view: TraceView; onSelectS
             <ul className="space-y-2.5">
               {group.lines.map((line, i) => (
                 <li key={i} className="flex gap-2 text-sm">
-                  <Badge variant="outline" className={cn('h-fit shrink-0 font-mono', tags[line.kind]?.className)}>
+                  <Badge variant="outline" className={cn('h-fit shrink-0 font-mono', tags[line.kind]?.className, isProblem(line) && 'border-gap/40 text-gap')}>
                     {tags[line.kind]?.label ?? line.kind}
                   </Badge>
                   <div className="min-w-0 space-y-1">
-                    <p>{line.text}</p>
+                    <p><Prose text={line.text} /></p>
                     {line.spanIds.length > 0 && (
                       <div className="flex flex-wrap gap-1">
                         {line.spanIds.map(id => (
@@ -83,7 +87,7 @@ export function ExplainView({ view, onSelectSpan }: { view: TraceView; onSelectS
                             onClick={() => onSelectSpan(id)}
                             className="rounded border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
                           >
-                            {byId.get(id)?.span.name ?? shortId(id)}
+                            {byId.has(id) ? displayName(byId.get(id)!) : shortId(id)}
                           </button>
                         ))}
                       </div>

@@ -121,6 +121,11 @@
 .cth-declaration {
   background: color-mix(in oklab, var(--executed) 10%, transparent);
 }
+/* A line of a recorded stack trace. */
+.cth-thrown {
+  background: color-mix(in oklab, var(--error) 18%, transparent);
+  box-shadow: inset 3px 0 0 var(--error);
+}
 .cth-executable {
   background: var(--executed);
   border-radius: 9999px;

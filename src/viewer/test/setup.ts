@@ -26,10 +26,11 @@ Element.prototype.scrollIntoView ??= function () {}
 vi.mock('@/components/MonacoView', async () => {
   const { createElement } = await import('react')
   return {
-    default: (props: { text: string; navigationLine: number; displayStart: number; displayEnd: number }) =>
+    default: (props: { text: string; navigationLine: number; displayStart: number; displayEnd: number; error?: boolean }) =>
       createElement('pre', {
         'data-testid': 'monaco',
         'data-line': props.navigationLine,
+        'data-error': props.error ?? false,
         'data-range': `${props.displayStart}-${props.displayEnd}`,
       }, props.text),
   }

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { NodeView, TraceSummary } from '../src/api/types'
-import { followTarget, hasServer, matchesTerm, MAX_TRACES, mergeSummaries, statusTone } from '../src/model/activity'
+import type { CodeRef, NodeView, TraceSummary } from '../src/api/types'
+import { followTarget, hasServer, matchesTerm, MAX_TRACES, mergeSummaries, requestText, statusTone } from '../src/model/activity'
 import { clock, formatMs, offsetMs, shortId } from '../src/model/time'
 import { defaultSelection, findNode, indexTree, isError, rows, spansWithRecordedMethodBelow, traceBounds, treeSpanName } from '../src/model/tree'
-import { failure, heuristic, success, summaries } from './support'
+import { failure, heuristic, otherOrigin, otherOriginSummaries, success, summaries } from './support'
 
 const summary = (traceId: string, startUnixNano: string, server = true): TraceSummary => ({
   traceId, startUnixNano, durationMs: 1, interaction: null, correlation: null,
   method: server ? 'GET' : null, route: server ? '/x' : null, statusCode: server ? 200 : null,
-  hasError: false, spanCount: 1, sampling: 'click-to-handler',
+  hasError: false, spanCount: 1, sampling: 'click-to-handler', otherOrigin: null,
 })
 
 describe('time', () => {
@@ -46,6 +46,32 @@ describe('activity', () => {
     expect(followTarget(mergeSummaries([], [summary('old', '1'), summary('browser-only', '3', false), summary('new', '2')]))).toBe('new')
     expect(followTarget([summary('browser-only', '3', false)])).toBeNull()
     expect(hasServer(summaries.find(s => s.traceId === heuristic.summary.traceId)!)).toBe(true)
+  })
+
+  it('follows the click whose request went to another origin, not the entry of the server or its preflight', () => {
+    const click = otherOrigin.summary
+    const list = mergeSummaries([], otherOriginSummaries)
+    expect(list).toHaveLength(3)
+    expect(list[0].traceId).not.toBe(click.traceId)
+    expect(followTarget(list)).toBe(click.traceId)
+    // A request long after the click is followed as usual.
+    const later = { ...summary('later', String(BigInt(click.startUnixNano) + 5_000_000_000n)) }
+    expect(followTarget(mergeSummaries(list, [later]))).toBe('later')
+  })
+
+  it('never follows an accepted CORS preflight; a refused one counts', () => {
+    const preflight = (statusCode: number) => ({ ...summary('preflight', '9'), method: 'OPTIONS', route: null, statusCode })
+    expect(followTarget([preflight(204), summary('real', '1')])).toBe('real')
+    expect(followTarget([preflight(204)])).toBeNull()
+    expect(followTarget([preflight(403), summary('real', '1')])).toBe('preflight')
+  })
+
+  it('names the other origin a request went to, with the status the browser saw', () => {
+    expect(requestText(otherOrigin.summary)).toBe('POST https://localhost:7042/api/orders')
+    expect(requestText(otherOrigin.summary, true)).toBe('POST localhost:7042/api/orders')
+    expect(statusTone(otherOrigin.summary)).toBe('ok')
+    expect(matchesTerm(otherOrigin.summary, 'localhost:7042')).toBe(true)
+    expect(findNode(otherOrigin.roots, defaultSelection(otherOrigin.roots)!)!.kind).toBe('browser-request')
   })
 
   it('filters on interaction, request, status and trace id without throwing on missing fields', () => {
@@ -130,6 +156,16 @@ describe('tree', () => {
     expect(treeSpanName('internal', 'handler something')).toBe('handler something')
     expect(treeSpanName('endpoint', 'HTTP: POST /api/orders')).toBe('HTTP: POST /api/orders')
     expect(treeSpanName('handler', 'handler ')).toBe('handler ')
+  })
+
+  it('shortens only the display name that MVC gives a controller action', () => {
+    const code = { ...success.roots[0].children[0].children[0].children[0].code!, assembly: '/app/bin/Shop.Api.dll', function: 'Shop.Api.Controllers.OrdersController.Create' }
+    const tree = (name: string, c: CodeRef | null = code) => treeSpanName('endpoint', name, false, c)
+    expect(tree('endpoint Shop.Api.Controllers.OrdersController.Create (Shop.Api)')).toBe('OrdersController.Create')
+    expect(tree('endpoint Shop.Api.Controllers.OrdersController.Create (Shop.Api)', { ...code, assembly: 'C:\\app\\Shop.Api.dll' })).toBe('OrdersController.Create')
+    for (const own of ['Create.An.Order (Shop.Api)', 'Shop.Api.Controllers.OrdersController.Create', 'Shop.Api.Controllers.OrdersController.Create (new)'])
+      expect(tree(`endpoint ${own}`)).toBe(own)
+    expect(tree('endpoint A.B.C (D)', null)).toBe('A.B.C (D)')
   })
 
   it('computes which spans have a handler or action below them in one pass', () => {

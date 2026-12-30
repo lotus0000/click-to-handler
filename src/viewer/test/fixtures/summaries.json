@@ -10,7 +10,8 @@
     "statusCode": 200,
     "hasError": false,
     "spanCount": 7,
-    "sampling": "click-to-handler"
+    "sampling": "click-to-handler",
+    "otherOrigin": null
   },
   {
     "traceId": "000000000000000000000000000000a2",
@@ -23,7 +24,8 @@
     "statusCode": 500,
     "hasError": true,
     "spanCount": 6,
-    "sampling": "click-to-handler"
+    "sampling": "click-to-handler",
+    "otherOrigin": null
   },
   {
     "traceId": "000000000000000000000000000000a1",
@@ -36,6 +38,7 @@
     "statusCode": 201,
     "hasError": false,
     "spanCount": 8,
-    "sampling": "click-to-handler"
+    "sampling": "click-to-handler",
+    "otherOrigin": null
   }
 ]

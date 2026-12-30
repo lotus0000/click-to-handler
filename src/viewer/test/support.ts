@@ -2,8 +2,12 @@ import { vi } from 'vitest'
 import type { LiveSource, LiveState } from '../src/api/live'
 import type { CollectorInfo, SourceResponse, TraceSummary, TraceView } from '../src/api/types'
 import failureJson from './fixtures/failure.json'
+import frameCallerJson from './fixtures/frame-caller.json'
+import frameThrownJson from './fixtures/frame-thrown.json'
 import heuristicJson from './fixtures/heuristic.json'
 import infoJson from './fixtures/info.json'
+import otherOriginJson from './fixtures/other-origin.json'
+import otherOriginSummariesJson from './fixtures/other-origin-summaries.json'
 import sourceFoundJson from './fixtures/source-found.json'
 import sourceRefusedJson from './fixtures/source-refused.json'
 import successJson from './fixtures/success.json'
@@ -14,6 +18,10 @@ export const success: TraceView = successJson
 export const failure: TraceView = failureJson
 export const heuristic: TraceView = heuristicJson
 export const summaries: TraceSummary[] = summariesJson
+export const otherOrigin: TraceView = otherOriginJson
+export const otherOriginSummaries: TraceSummary[] = otherOriginSummariesJson
+export const frameThrown: SourceResponse = frameThrownJson
+export const frameCaller: SourceResponse = frameCallerJson
 export const info: CollectorInfo = infoJson
 export const sourceFound: SourceResponse = sourceFoundJson
 export const sourceRefused: SourceResponse = sourceRefusedJson
@@ -44,6 +52,7 @@ export function stubCollector(extra: Record<string, Route> = {}) {
     [`api/traces/${failure.summary.traceId}`]: failure,
     [`api/traces/${heuristic.summary.traceId}`]: heuristic,
     'api/source?': sourceFound,
+    'api/source/frame?': frameThrown,
     'api/session': { token: 'session-token' },
     ...extra,
   })

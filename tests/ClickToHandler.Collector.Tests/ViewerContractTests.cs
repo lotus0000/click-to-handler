@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using ClickToHandler.Collector.Tests.Support;
 using OpenTelemetry.Proto.Collector.Trace.V1;
 using OpenTelemetry.Proto.Trace.V1;
@@ -24,6 +25,21 @@ public sealed class ViewerContractTests : IDisposable
         try { Directory.Delete(_root, recursive: true); } catch (IOException) { }
     }
 
+    private const string StockText = """
+        using System;
+
+        namespace Fixture;
+
+        public class Stock
+        {
+            public void Reserve(string sku)
+            {
+                throw new InvalidOperationException($"Out of stock: {sku}");
+            }
+        }
+
+        """;
+
     private static string RepoRoot()
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
@@ -35,11 +51,13 @@ public sealed class ViewerContractTests : IDisposable
     public async Task Viewer_fixtures_are_what_the_collector_serves()
     {
         var fixture = FixtureAssembly.Build(Path.Combine(_root, "app"), FixtureAssembly.FixtureText);
+        await File.WriteAllTextAsync(Path.Combine(_root, "app", "Stock.cs"), StockText);
+        File.SetLastWriteTimeUtc(Path.Combine(_root, "app", "Stock.cs"), DateTime.UnixEpoch.AddDays(1));
         var mvid = fixture.Mvid.ToString();
         var token = fixture.Token("Fixture.Orders", "LoadAsync");
         // A command that exists everywhere, so "editor.available" is the same on every machine.
         await using var host = await CollectorHost.StartAsync($"--source-root={_root}", "--editor=code-server", $"--editor-command={Environment.ProcessPath}");
-        foreach (var request in Scenarios.All(fixture.DllPath, mvid, token))
+        foreach (var request in Scenarios.All(_root, fixture.DllPath, mvid, token))
             Assert.Equal(HttpStatusCode.OK, (await TestOtlp.PostAsync(host.Client, request)).StatusCode);
 
         var source = $"api/source?assembly={Uri.EscapeDataString(fixture.DllPath)}&token={token}&mvid=";
@@ -49,10 +67,19 @@ public sealed class ViewerContractTests : IDisposable
             ["success.json"] = await host.Client.GetStringAsync($"api/traces/{Scenarios.Success}"),
             ["failure.json"] = await host.Client.GetStringAsync($"api/traces/{Scenarios.Failure}"),
             ["heuristic.json"] = await host.Client.GetStringAsync($"api/traces/{Scenarios.Heuristic}"),
+            ["frame-thrown.json"] = await host.Client.GetStringAsync($"api/source/frame?trace={Scenarios.Failure}&span={Scenarios.FailedHandler}&exception=0&frame=0"),
+            ["frame-caller.json"] = await host.Client.GetStringAsync($"api/source/frame?trace={Scenarios.Failure}&span={Scenarios.FailedHandler}&exception=0&frame=1"),
             ["info.json"] = await host.Client.GetStringAsync("api/info"),
             ["source-found.json"] = await host.Client.GetStringAsync(source + mvid),
             ["source-refused.json"] = await host.Client.GetStringAsync(source + Guid.Empty),
         };
+
+        // The page and the API on two origins: the click's trace and the server's own, a moment later.
+        await using var twoOrigins = await CollectorHost.StartAsync($"--source-root={_root}");
+        foreach (var request in Scenarios.OtherOrigin())
+            Assert.Equal(HttpStatusCode.OK, (await TestOtlp.PostAsync(twoOrigins.Client, request)).StatusCode);
+        outputs["other-origin.json"] = await twoOrigins.Client.GetStringAsync($"api/traces/{Scenarios.OtherOriginClick}");
+        outputs["other-origin-summaries.json"] = await twoOrigins.Client.GetStringAsync("api/traces");
 
         var directory = Path.Combine(RepoRoot(), "src", "viewer", "test", "fixtures");
         var update = Environment.GetEnvironmentVariable("CLICK_TO_HANDLER_UPDATE_VIEWER_FIXTURES") == "1";
@@ -82,34 +109,10 @@ public sealed class ViewerContractTests : IDisposable
             .Replace(mvid, Mvid)
             .Replace(JsonEncodedText.Encode(Environment.ProcessPath!).ToString(), "/usr/bin/editor")
             .Replace($"\"version\":\"{CollectorApp.Version}\"", "\"version\":\"0.0.0-fixture\"");
-        var node = JsonNode.Parse(fixedText)!;
-        NormalizeRepoPaths(node);
+        // On Windows the rest of a path has (escaped) backslashes, also in the middle of a stack trace.
+        fixedText = Regex.Replace(fixedText, @"/repo(\\\\[^\\:""\s]+)+", path => path.Value.Replace(@"\\", "/"));
         var options = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, NewLine = "\n" };
-        return node.ToJsonString(options) + "\n";
-    }
-
-    private static void NormalizeRepoPaths(JsonNode? node)
-    {
-        if (node is JsonObject obj)
-        {
-            foreach (var key in obj.Select(kv => kv.Key).ToList())
-            {
-                if (obj[key] is JsonValue v && v.TryGetValue<string>(out var s) && s.StartsWith("/repo\\", StringComparison.Ordinal))
-                    obj[key] = s.Replace('\\', '/');
-                else
-                    NormalizeRepoPaths(obj[key]);
-            }
-        }
-        else if (node is JsonArray arr)
-        {
-            for (var i = 0; i < arr.Count; i++)
-            {
-                if (arr[i] is JsonValue v && v.TryGetValue<string>(out var s) && s.StartsWith("/repo\\", StringComparison.Ordinal))
-                    arr[i] = s.Replace('\\', '/');
-                else
-                    NormalizeRepoPaths(arr[i]);
-            }
-        }
+        return JsonNode.Parse(fixedText)!.ToJsonString(options) + "\n";
     }
 
     /// <summary>Three traces a minute apart: success (oldest), failure, heuristic (newest).</summary>
@@ -135,7 +138,29 @@ public sealed class ViewerContractTests : IDisposable
             ("click_to_handler.code.assembly_path", dll), ("click_to_handler.code.evidence", evidence),
         ];
 
-        public static IEnumerable<ExportTraceServiceRequest> All(string dll, string mvid, int token)
+        public static readonly string FailedHandler = S(2, 5);
+        public static readonly string OtherOriginClick = TestOtlp.TraceId(0xb1);
+
+        public static IEnumerable<ExportTraceServiceRequest> OtherOrigin()
+        {
+            var t = OtherOriginClick;
+            yield return TestOtlp.Request(Web, "click-to-handler-web",
+            [
+                At(0, t, S(4, 1), null, "interaction: Create order", SpanKind.Internal, 0, 0,
+                    ("click_to_handler.interaction.name", "Create order"), ("click_to_handler.correlation", "heuristic")),
+                At(0, t, S(4, 2), S(4, 1), "POST https://localhost:7042/api/orders", SpanKind.Client, 2, 40,
+                    ("http.request.method", "POST"), ("url.path", "/api/orders"), ("click_to_handler.request.origin", "https://localhost:7042"),
+                    ("http.response.status_code", 201), ("click_to_handler.correlation", "heuristic")),
+            ]);
+            yield return TestOtlp.Request(Api, "Microsoft.AspNetCore",
+            [
+                At(0, TestOtlp.TraceId(0xb2), S(5, 1), null, "OPTIONS", SpanKind.Server, 5, 6, ("http.request.method", "OPTIONS"), ("url.path", "/api/orders"), ("http.response.status_code", 204)),
+                At(0, TestOtlp.TraceId(0xb3), S(6, 1), null, "POST /api/orders", SpanKind.Server, 10, 38,
+                    ("http.request.method", "POST"), ("http.route", "/api/orders"), ("url.path", "/api/orders"), ("http.response.status_code", 201)),
+            ], Sampling);
+        }
+
+        public static IEnumerable<ExportTraceServiceRequest> All(string root, string dll, string mvid, int token)
         {
             // 1. Success: explicit interaction → fetch → server → endpoint (routing) → handler (executed) → 2 × database + HTTP call.
             var t = Success;
@@ -195,7 +220,7 @@ public sealed class ViewerContractTests : IDisposable
                     TestOtlp.Kv("exception.type", "System.InvalidOperationException"),
                     TestOtlp.Kv("exception.message", "Out of stock: SKU-42"),
                     TestOtlp.Kv("exception.stacktrace",
-                        "System.InvalidOperationException: Out of stock: SKU-42\n   at Fixture.Stock.Reserve(String sku) in /repo/app/Stock.cs:line 9\n   at Fixture.Orders.LoadAsync(Int32 id) in /repo/app/Fixture.cs:line 15"),
+                        $"System.InvalidOperationException: Out of stock: SKU-42\n   at Fixture.Stock.Reserve(String sku) in {Path.Combine(root, "app", "Stock.cs")}:line 9\n   at Fixture.Orders.LoadAsync(Int32 id) in {dll[..^4]}.cs:line 15"),
                 },
             });
             yield return TestOtlp.Request(Api, "ClickToHandler.Components",

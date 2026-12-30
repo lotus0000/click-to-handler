@@ -3,9 +3,9 @@ import type { TraceSummary } from '@/api/types'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
-import { hasServer, matchesTerm } from '@/model/activity'
+import { matchesTerm, requestText } from '@/model/activity'
 import { clock, formatMs, shortId } from '@/model/time'
-import { CorrelationBadge, StatusText } from './badges'
+import { StatusText } from './badges'
 
 export function ActivityList({ summaries, selected, filter, onFilter, onSelect }: {
   summaries: TraceSummary[]
@@ -65,13 +65,10 @@ const ActivityRow = memo(function ActivityRow({ summary: s, selected, onSelect }
           selected && 'bg-accent',
         )}
       >
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate">{s.interaction ?? 'No interaction'}</span>
-          {s.correlation === 'heuristic' && <CorrelationBadge kind="heuristic" />}
-        </span>
-        <span className="text-right font-mono text-xs text-muted-foreground">{formatMs(s.durationMs)}</span>
-        <span className="truncate font-mono text-xs text-muted-foreground">
-          {hasServer(s) ? `${s.method ?? ''} ${s.route ?? ''}`.trim() : 'no server span'}
+        <span className="truncate">{s.interaction ?? 'No interaction'}</span>
+        <span className="text-right font-mono text-xs whitespace-nowrap text-muted-foreground">{formatMs(s.durationMs)}</span>
+        <span className="truncate font-mono text-xs text-muted-foreground" title={s.otherOrigin ? requestText(s) : undefined}>
+          {requestText(s, true)}
         </span>
         <span className="text-right">
           <StatusText summary={s} />

@@ -79,110 +79,50 @@ describe('execution tree', () => {
     expect(onSelect.mock.calls.map(c => c[0])).toEqual([items()[5].dataset.spanId, items()[6].dataset.spanId])
   })
 
-  it('shows heuristic links and important gaps with full wording', () => {
+  it('a healthy request has no notes, and the link by timing is marked once, on the click', () => {
     render(<ExecutionTree view={heuristic} selected={null} onSelect={() => {}} slowMs={200} />)
 
-    const all = (nodes: NodeView[]): NodeView[] => nodes.flatMap(n => [n, ...all(n.children)])
-    const gaps = all(heuristic.roots).flatMap(n => n.gaps)
-    expect(gaps.map(g => g.kind)).toEqual(expect.arrayContaining(['missing-parent', 'no-server-span', 'handler-not-recorded']))
-    for (const gap of gaps) {
-      if (gap.kind === 'uncovered-time' && (gap.ms == null || gap.ms * 5 < heuristic.summary.durationMs)) {
-        expect(screen.queryByText(gap.message)).toBeNull()
-      } else {
-        expect(screen.getAllByText(gap.message).length).toBeGreaterThan(0)
-      }
-    }
-    expect(screen.getAllByText('heuristic').length).toBeGreaterThanOrEqual(3)
+    expect(items().filter(i => within(i).queryByText('linked by timing')).map(i => within(i).queryByText('interaction') !== null)).toEqual([true])
+    expect(screen.getByText('linked by timing')).toHaveAttribute('title', 'A request that starts within a second after a click is joined to it')
+    expect(document.querySelector('.border-dashed, .outline-dashed')).toBeNull()
+    expect(screen.queryByText(/not recorded/)).toBeNull()
+    expect(screen.queryByText(/were spent in this step itself/)).toBeNull()
+    expect(screen.queryByLabelText('Evidence legend')).toBeNull()
   })
 
-  it('gaps in the tree are short labels that carry the full wording', () => {
-    render(<ExecutionTree view={heuristic} selected={null} onSelect={() => {}} slowMs={200} />)
-
-    const all = (nodes: NodeView[]): NodeView[] => nodes.flatMap(n => [n, ...all(n.children)])
-    const gap = all(heuristic.roots).flatMap(n => n.gaps).find(g => g.kind === 'handler-not-recorded')!
-    const label = screen.getByText('handler not recorded')
-    expect(label.closest('[title]')).toHaveAttribute('title', gap.message)
-    // In heuristic (30 ms total), only endpoint's 8.0 ms uncovered-time is >= 20% (6.0 ms); 3.0 ms and 2.0 ms are hidden.
-    expect(screen.getByText('8.0 ms not recorded')).toBeInTheDocument()
-    expect(screen.queryByText('3.0 ms not recorded')).toBeNull()
-    expect(screen.queryByText('2.0 ms not recorded')).toBeNull()
-  })
-
-  it('shows uncovered time in the tree only when it is at least 20% of the trace, with the ms value', () => {
-    const root = success.roots[0]
-    const baseStart = BigInt('1700000000000000000')
-    const trace100: TraceView = {
-      ...success,
-      summary: { ...success.summary, durationMs: 100 },
-      roots: [{
-        ...root,
-        span: { ...root.span, spanId: 'r1', startUnixNano: String(baseStart), endUnixNano: String(baseStart + 100_000_000n), durationMs: 100 },
-        gaps: [{ kind: 'uncovered-time', message: '19.9 ms not covered.', ms: 19.9 }],
-        children: [
-          {
-            ...root.children[0],
-            span: { ...root.children[0].span, spanId: 'c1', startUnixNano: String(baseStart), endUnixNano: String(baseStart + 50_000_000n), durationMs: 50 },
-            gaps: [{ kind: 'uncovered-time', message: '20.0 ms not covered.', ms: 20.0 }],
-            children: [],
-          },
-          {
-            ...root.children[0],
-            span: { ...root.children[0].span, spanId: 'c2', startUnixNano: String(baseStart + 50_000_000n), endUnixNano: String(baseStart + 100_000_000n), durationMs: 50 },
-            gaps: [{ kind: 'uncovered-time', message: '31.7 ms not covered.', ms: 31.7 }],
-            children: [],
-          },
-        ],
-      }],
-    }
-
-    render(<ExecutionTree view={trace100} selected={null} onSelect={() => {}} slowMs={200} />)
-
-    expect(screen.queryByText('19.9 ms not recorded')).toBeNull()
-    expect(screen.getByText('20.0 ms not recorded')).toBeInTheDocument()
-    const big = screen.getByText('31.7 ms not recorded')
-    expect(big.closest('span[title]')).toHaveAttribute('title', '31.7 ms not covered.')
-  })
-
-  it('renders warning gaps in yellow with a triangle and normal gaps in muted text without a triangle', () => {
+  it('real problems stay in the tree, short, with the full wording', () => {
     const withCycle: TraceView = {
       ...heuristic,
-      roots: [
-        ...heuristic.roots,
-        {
-          ...heuristic.roots[1],
-          span: { ...heuristic.roots[1].span, spanId: 'cycle-1', name: 'loop' },
-          gaps: [{ kind: 'parent-cycle', message: 'Cycle detected.' }],
-          children: [],
-        },
-      ],
+      roots: [...heuristic.roots, { ...heuristic.roots[1], span: { ...heuristic.roots[1].span, spanId: 'cycle-1' }, gaps: [{ kind: 'parent-cycle', message: 'Cycle detected.' }], children: [] }],
     }
-
     render(<ExecutionTree view={withCycle} selected={null} onSelect={() => {}} slowMs={200} />)
 
-    const warningChip = (label: string) => screen.getByText(label).closest('span[title]')!
     for (const label of ['no server span', 'parent not received', 'parent-cycle']) {
-      const chip = warningChip(label)
+      const chip = screen.getByText(label).closest('span[title]')!
       expect(chip).toHaveClass('text-gap')
       expect(chip.querySelector('svg')).not.toBeNull()
-    }
-
-    const normalChips = [
-      screen.getByText('handler not recorded').closest('span[title]')!,
-      screen.getByText('8.0 ms not recorded').closest('span[title]')!,
-    ]
-    for (const chip of normalChips) {
-      expect(chip).toHaveClass('text-muted-foreground')
-      expect(chip).not.toHaveClass('text-gap')
-      expect(chip.querySelector('svg')).toBeNull()
       expect(chip.querySelector('.sr-only')?.textContent).toBe(chip.getAttribute('title'))
     }
+  })
+
+  it('an inline endpoint is named by its place', () => {
+    const endpoint = success.roots[0].children[0].children[0].children[0]
+    const lambda = { ...endpoint.children[0], code: { ...endpoint.code!, function: 'Program (lambda)', evidence: 'executed', place: 'Program.cs:30' }, span: { ...endpoint.span, name: 'handler Program (lambda)' }, children: [] }
+    render(<ExecutionTree view={{ ...success, roots: [lambda] }} selected={null} onSelect={() => {}} slowMs={200} />)
+    expect(screen.getByText('Program.cs:30')).toBeInTheDocument()
+  })
+
+  it('a duration never breaks into two lines', () => {
+    render(<ExecutionTree view={failure} selected={null} onSelect={() => {}} slowMs={200} />)
+    expect(screen.getByText('22.0 ms')).toHaveClass('whitespace-nowrap')
   })
 
   it('marks errors and slow spans', () => {
     render(<ExecutionTree view={failure} selected={null} onSelect={() => {}} slowMs={20} />)
 
     const handler = items().find(i => within(i).queryByText('handler'))!
-    expect(within(handler).getByText('error')).toBeInTheDocument()
+    // The red name and bar say it; the word is for screen readers.
+    expect(within(handler).getByText('error')).toHaveClass('sr-only')
     expect(screen.getAllByText('(slow)').length).toBeGreaterThan(0)
   })
 
@@ -269,30 +209,6 @@ describe('execution tree', () => {
     const lambdaRow = items().find(i => within(i).queryByText('endpoint'))!
     expect(within(lambdaRow).getByTitle('endpoint HTTP: POST /api/orders => CreateOrder').textContent).toBe('POST /api/orders')
     expect(within(lambdaRow).getByText('route → Program (lambda)')).toBeInTheDocument()
-  })
-
-  it('shows only the marks present in the trace in the legend, and omits the legend when none occur', () => {
-    // failure has no route chip (handler ran below endpoint), no heuristic links, and only normal uncovered-time gaps.
-    const { unmount: unmountFailure } = render(<ExecutionTree view={failure} selected={null} onSelect={() => {}} slowMs={200} />)
-    expect(screen.queryByLabelText('Evidence legend')).toBeNull()
-    unmountFailure()
-
-    // success has only a warning gap (no-server-span on http-client); no route chip and no heuristic link.
-    const { unmount: unmountSuccess } = render(<ExecutionTree view={success} selected={null} onSelect={() => {}} slowMs={200} />)
-    const successLegend = screen.getByLabelText('Evidence legend')
-    expect(within(successLegend).getByText('Not visible')).toBeInTheDocument()
-    expect(within(successLegend).queryByText('Routing metadata')).toBeNull()
-    expect(within(successLegend).queryByText('Linked by timing')).toBeNull()
-    expect(within(successLegend).queryByText('Executed')).toBeNull()
-    unmountSuccess()
-
-    // heuristic has a visible route chip, heuristic links, and warning gaps.
-    render(<ExecutionTree view={heuristic} selected={null} onSelect={() => {}} slowMs={200} />)
-    const heuristicLegend = screen.getByLabelText('Evidence legend')
-    expect(within(heuristicLegend).getByText('Routing metadata')).toBeInTheDocument()
-    expect(within(heuristicLegend).getByText('Linked by timing')).toBeInTheDocument()
-    expect(within(heuristicLegend).getByText('Not visible')).toBeInTheDocument()
-    expect(within(heuristicLegend).queryByText('Executed')).toBeNull()
   })
 
   it('deep chains cap their indentation', () => {

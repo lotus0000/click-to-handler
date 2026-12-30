@@ -1,11 +1,20 @@
-import { Fragment, useMemo, type ReactNode } from 'react'
-import type { CollectorInfo, NodeView, SpanEvent, TraceView } from '@/api/types'
+import { Fragment, useMemo, useState, type ReactNode } from 'react'
+import type { CollectorInfo, FrameView, NodeView, SpanEvent, TraceView } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { clock, formatMs } from '@/model/time'
-import { indexTree, isError } from '@/model/tree'
-import { CorrelationBadge, GapNote, KindTag, RoutingChip } from './badges'
-import { SourcePanel } from './SourcePanel'
+import { displayName, indexTree, isError, methodName, shortFunction } from '@/model/tree'
+import { GapNote, KindTag, RoutingChip, TimingBadge } from './badges'
+import { SourcePanel, type SourceTarget } from './SourcePanel'
+
+/** A line of a stack trace, by its numbers; "method" is the step's own method. */
+type Place = { exception: number; frame: number } | 'method'
+
+function wordsFor(frame: FrameView, index: number): string {
+  if (frame.thrown) return 'Thrown here'
+  // The method that threw is not the app's: a guard such as ArgumentNullException.ThrowIfNull, or a library.
+  return index === 0 ? 'Thrown in a call from this line' : 'Called from here'
+}
 
 export function Inspector({ view, spanId, info, dark, onSelect }: {
   view: TraceView | null
@@ -16,6 +25,7 @@ export function Inspector({ view, spanId, info, dark, onSelect }: {
 }) {
   const index = useMemo(() => (view ? indexTree(view.roots) : null), [view])
   const node = index && spanId ? index.byId.get(spanId) : undefined
+  const [chosen, setChosen] = useState<{ spanId: string; place: Place } | null>(null)
   if (!view || !index || !node) {
     return (
       <aside aria-label="Inspector" className="p-6 text-sm text-muted-foreground">
@@ -34,6 +44,16 @@ export function Inspector({ view, spanId, info, dark, onSelect }: {
     }
   }
 
+  const exceptions = span.events.filter(e => e.name === 'exception')
+  const firstWithFrames = node.exceptions.findIndex(e => e.frames.length > 0)
+  const place: Place = chosen?.spanId === span.spanId ? chosen.place : firstWithFrames >= 0 ? { exception: firstWithFrames, frame: 0 } : 'method'
+  const frame = place === 'method' ? undefined : node.exceptions[place.exception]?.frames[place.frame]
+  const target: SourceTarget | null = place !== 'method' && frame
+    ? { frame: { trace: span.traceId, span: span.spanId, ...place }, words: wordsFor(frame, place.frame) }
+    : node.code ? { code: node.code } : null
+  const otherOrigin = node.gaps.find(g => g.kind === 'other-origin')
+  const gaps = node.gaps.filter(g => g !== otherOrigin)
+
   return (
     <aside aria-label="Inspector" className="flex min-h-0 min-w-0 flex-1 flex-col">
       {/* A plain vertical scroller: content must never grow wider than the pane (Monaco measures its container). */}
@@ -43,20 +63,32 @@ export function Inspector({ view, spanId, info, dark, onSelect }: {
             <div className="flex flex-wrap items-center gap-1.5">
               <KindTag kind={node.kind} />
               {node.code?.evidence !== 'routing' && <Badge variant="outline" className="border-executed/40 text-executed">executed</Badge>}
-              {node.code?.evidence === 'routing' && <RoutingChip fn={node.code.function} />}
-              {node.correlation && <CorrelationBadge kind={node.correlation} />}
+              {(node.code?.evidence === 'routing' || node.code?.evidence === 'stack') && <RoutingChip code={node.code} />}
+              {node.kind === 'interaction' && <TimingBadge correlation={node.correlation} />}
               {isError(node) && <Badge variant="outline" className="border-error/40 text-error">error</Badge>}
             </div>
             <h2 className="break-words font-mono text-sm font-medium">
               {/* A routing-only identity names where the route points, not code that ran: it stays in the chip. */}
-              {node.code?.evidence === 'executed' ? node.code.function : span.name}
+              {node.code?.evidence === 'executed' ? methodName(node.code) : displayName(node)}
             </h2>
+            {node.code?.evidence === 'stack' && <p className="text-xs text-muted-foreground">Ran: the stack trace names it.</p>}
           </div>
 
-          {span.events.filter(e => e.name === 'exception').map((event, i) => <ExceptionBlock key={i} event={event} />)}
+          {exceptions.map((event, i) => (
+            <ExceptionBlock
+              key={i}
+              event={event}
+              frames={node.exceptions[i]?.frames ?? []}
+              method={node.code ? methodName(node.code) : null}
+              selected={place === 'method' ? 'method' : place.exception === i ? place.frame : null}
+              onSelect={frame => setChosen({ spanId: span.spanId, place: frame === 'method' ? 'method' : { exception: i, frame } })}
+            />
+          ))}
 
           <section aria-label="Source">
-            {node.code ? <SourcePanel code={node.code} info={info} dark={dark} /> : <NoSource node={node} owner={owner} onSelect={onSelect} />}
+            {target ? <SourcePanel target={target} info={info} dark={dark} />
+              : otherOrigin ? <GapNote gap={otherOrigin} />
+              : <NoSource node={node} owner={owner} onSelect={onSelect} />}
           </section>
 
           <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
@@ -79,9 +111,9 @@ export function Inspector({ view, spanId, info, dark, onSelect }: {
             <Fact label="Status">{span.statusMessage ? `${span.status}: ${span.statusMessage}` : span.status}</Fact>
           </dl>
 
-          {node.gaps.length > 0 && (
+          {gaps.length > 0 && (
             <section aria-label="Visibility" className="space-y-1">
-              {node.gaps.map(gap => <GapNote key={gap.kind} gap={gap} />)}
+              {gaps.map(gap => <GapNote key={gap.kind} gap={gap} />)}
             </section>
           )}
 
@@ -113,7 +145,7 @@ function NoSource({ node, owner, onSelect }: { node: NodeView; owner: NodeView |
           <>
             {' It ran inside '}
             <button type="button" className="font-mono text-foreground underline underline-offset-2" onClick={() => onSelect(owner.span.spanId)}>
-              {owner.code!.function}
+              {methodName(owner.code!)}
             </button>
             ; select it to see its code.
           </>
@@ -124,20 +156,64 @@ function NoSource({ node, owner, onSelect }: { node: NodeView; owner: NodeView |
   )
 }
 
-function ExceptionBlock({ event }: { event: SpanEvent }) {
+function ExceptionBlock({ event, frames, method, selected, onSelect }: {
+  event: SpanEvent
+  frames: FrameView[]
+  /** The step's own method: reachable from here also when no frame lies in it. */
+  method: string | null
+  selected: number | 'method' | null
+  onSelect: (frame: number | 'method') => void
+}) {
   const a = event.attributes
   const stack = a['exception.stacktrace']
+  const raw = 'overflow-auto whitespace-pre-wrap font-mono text-[11px] leading-[14px] text-muted-foreground'
   return (
-    <section aria-label="Exception" className="space-y-1 rounded-md border border-error/40 bg-error-soft p-2.5">
+    <section aria-label="Exception" className="space-y-1.5 rounded-md border border-error/40 bg-error-soft p-2.5">
       <p className="font-mono text-xs font-medium leading-tight text-error">{String(a['exception.type'] ?? 'Exception')}</p>
       {a['exception.message'] != null && <p className="text-sm leading-snug">{String(a['exception.message'])}</p>}
-      {stack != null && (
+      {frames.length > 0 && (
+        <ul aria-label="Stack frames" className="space-y-0.5">
+          {frames.map((frame, i) => (
+            <li key={i}>
+              <FrameButton pressed={selected === i} onClick={() => onSelect(i)} name={frame.function} place={`${frame.path}:${frame.line}`} />
+            </li>
+          ))}
+          {method !== null && !frames.some(f => f.inMethod) && (
+            <li>
+              <FrameButton pressed={selected === 'method'} onClick={() => onSelect('method')} name={shortFunction(method)} place="the method of this step" />
+            </li>
+          )}
+        </ul>
+      )}
+      {stack != null && (frames.length > 0 ? (
+        <details>
+          <summary className="cursor-pointer text-[11px] text-muted-foreground">Full stack trace</summary>
+          <pre className={cn(raw, 'mt-1 max-h-60')}>{String(stack)}</pre>
+        </details>
+      ) : (
         <>
-          <pre className="max-h-[4.5rem] overflow-auto whitespace-pre-wrap font-mono text-[11px] leading-[14px] text-muted-foreground">{String(stack)}</pre>
+          <pre className={cn(raw, 'max-h-[4.5rem]')}>{String(stack)}</pre>
           <p className="text-[11px] leading-snug text-muted-foreground">Methods without a span of their own appear only as frames in this recorded stack trace.</p>
         </>
-      )}
+      ))}
     </section>
+  )
+}
+
+function FrameButton({ pressed, onClick, name, place }: { pressed: boolean; onClick: () => void; name: string; place: string }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn(
+        'flex w-full flex-wrap gap-x-2 rounded border border-transparent px-1.5 py-0.5 text-left font-mono text-[11px] hover:bg-background/60',
+        pressed && 'border-error/40 bg-background',
+      )}
+    >
+      {name && <span className="break-all">{name}</span>}
+      <span className={cn('break-all', name && 'text-muted-foreground')}>{place}</span>
+    </button>
   )
 }
 

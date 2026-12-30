@@ -1,5 +1,6 @@
 using ClickToHandler.Collector;
 using ClickToHandler.Collector.Agents;
+using ClickToHandler.Collector.Editor;
 using Microsoft.Extensions.DependencyInjection;
 
 if (CollectorCli.SplitCommand(args, McpCommand.Names) is { Command: not null } mcp)
@@ -42,6 +43,7 @@ var viewerUrl = startedOptions.PublicUrl?.ToString() ?? app.Urls.FirstOrDefault(
 if (!viewerUrl.EndsWith('/')) viewerUrl += "/";
 Console.WriteLine($"Viewer: {viewerUrl}");
 Console.WriteLine($"Source: {string.Join(", ", startedOptions.SourceRoots)}");
+if (EditorLauncher.Warning(startedOptions, app.Services.GetRequiredService<EditorLauncher>()) is { } editorWarning) Console.WriteLine(editorWarning);
 
 await app.WaitForShutdownAsync();
 return 0;

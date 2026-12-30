@@ -13,6 +13,10 @@ public sealed record SourceLocation(
     bool Found, string? Reason, string? File, string? RelativePath, int DisplayStart, int DisplayEnd, int NavigationLine,
     IReadOnlyList<int> ExecutableLines, string? Kind, bool StateMachine, string? Mapping)
 {
+    /// <summary>The method's name in the assembly, such as "CreateOrder" or "&lt;&lt;Main&gt;$&gt;b__0_2".</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? MethodName { get; init; }
+
     public static SourceLocation Refused(string reason) => new(false, reason, null, null, 0, 0, 0, [], null, false, null);
 }
 
@@ -46,6 +50,19 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
     }
 
     public bool IsAllowed(string path) => TryMatchRoot(path, out _, out _);
+
+    /// <summary>The path with links resolved, and the same path relative to its source root; false outside every root.</summary>
+    internal bool TryResolve(string path, out string realPath, out string relativePath)
+    {
+        relativePath = "";
+        if (!Path.IsPathFullyQualified(path) || !TryMatchRoot(path, out realPath, out var root))
+        {
+            realPath = "";
+            return false;
+        }
+        relativePath = Path.GetRelativePath(root, realPath).Replace('\\', '/');
+        return true;
+    }
 
     private bool TryMatchRoot(string path, out string realPath, out string matchedRoot)
     {
@@ -137,8 +154,7 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
                 : $"The source file from the PDB no longer exists: {file}"), null);
 
         var bytes = System.IO.File.ReadAllBytes(file);
-        var algorithm = pdb.GetGuid(document.HashAlgorithm);
-        var actual = algorithm == Sha256 ? SHA256.HashData(bytes) : algorithm == Sha1 ? SHA1.HashData(bytes) : null;
+        var actual = Checksum(pdb.GetGuid(document.HashAlgorithm), bytes);
         if (actual is null) return (SourceLocation.Refused("Unknown checksum algorithm in the PDB; the file cannot be verified."), null);
         if (!actual.AsSpan().SequenceEqual(pdb.GetBlobBytes(document.Hash)))
             return (SourceLocation.Refused("The source file changed after the build, so line numbers may be wrong. Rebuild to refresh."), null);
@@ -150,8 +166,33 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
         var location = declaration is { } d
             ? new SourceLocation(true, null, file, relative, d.Start, d.End, d.Start, executable, d.Kind, stateMachine, "pdb + roslyn")
             : new SourceLocation(true, null, file, relative, executable[0], executable[^1], executable[0], executable, "method", stateMachine, "pdb only");
+        var metadata = loaded.Pe.GetMetadataReader();
+        location = location with { MethodName = metadata.GetString(metadata.GetMethodDefinition(method).Name) };
         return (location, includeText ? parsed.DisplayText : null);
     }
+
+    /// <summary>The assembly's identity, and whether these are the bytes it was built from; null when its PDB does not know the file.</summary>
+    internal (Guid Mvid, bool Same)? BuildOf(string assemblyPath, string file, byte[] bytes)
+    {
+        if (!IsAllowed(assemblyPath) || !System.IO.File.Exists(assemblyPath)) return null;
+        try
+        {
+            if (Load(assemblyPath) is not { } loaded) return null;
+            var pdb = loaded.Pdb.GetMetadataReader();
+            foreach (var handle in pdb.Documents)
+            {
+                var document = pdb.GetDocument(handle);
+                if (pdb.GetString(document.Name) != file) continue;
+                return Checksum(pdb.GetGuid(document.HashAlgorithm), bytes) is { } actual
+                    ? (loaded.Mvid, actual.AsSpan().SequenceEqual(pdb.GetBlobBytes(document.Hash))) : null;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException) { }
+        return null;
+    }
+
+    private static byte[]? Checksum(Guid algorithm, byte[] bytes) =>
+        algorithm == Sha256 ? SHA256.HashData(bytes) : algorithm == Sha1 ? SHA1.HashData(bytes) : null;
 
     private ParsedSource GetOrParse(string hashKey, byte[] bytes)
     {

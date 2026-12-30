@@ -11,6 +11,7 @@ test('controller sample: action span with source, and a service exception as a s
   expect((await request.post(`${urls.controller}api/orders`, { data: { sku: 'KB-01', quantity: 2 } })).status()).toBe(201)
   await expect(trace.getByText('201', { exact: true })).toBeVisible()
   await expect(trace.getByText('No interaction')).toBeVisible()
+  await expect(rows.filter({ hasText: 'endpoint' }).getByTitle('endpoint ControllerSample.Controllers.OrdersController.Create (ControllerSample)')).toHaveText('OrdersController.Create')
   await rows.filter({ hasText: 'action' }).first().click()
   await expect(inspector.getByRole('heading', { name: 'ControllerSample.Controllers.OrdersController.Create' })).toBeVisible()
   await expect(inspector.getByText(/ControllerSample\/Controllers\/OrdersController\.cs/)).toBeVisible()
