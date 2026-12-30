@@ -1,6 +1,3 @@
-#if CLICK_TO_HANDLER
-using ClickToHandler.AspNetCore;
-#endif
 using OpenTelemetry.Metrics;
 
 var builder = WebApplication.CreateBuilder(args);

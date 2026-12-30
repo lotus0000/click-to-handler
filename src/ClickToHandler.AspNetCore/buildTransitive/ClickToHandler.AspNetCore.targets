@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <_ClickToHandlerActive Condition="'$(Configuration)' == 'Debug' or '$(ClickToHandlerEnabled)' == 'true'">true</_ClickToHandlerActive>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(_ClickToHandlerActive)' == 'true'">
+    <DefineConstants>$(DefineConstants);CLICK_TO_HANDLER</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(_ClickToHandlerActive)' == 'true' and ('$(ImplicitUsings)' == 'enable' or '$(ImplicitUsings)' == 'true')">
+    <Using Include="ClickToHandler.AspNetCore" />
+  </ItemGroup>
+
+  <Target Name="_ClickToHandlerWarnNonDebug"
+          AfterTargets="ResolveAssemblyReferences;FindReferenceAssembliesForReferences"
+          BeforeTargets="_DiscoverMvcApplicationParts;CoreCompile"
+          Condition="'$(_ClickToHandlerActive)' != 'true'">
+    <ItemGroup>
+      <ReferencePath Remove="@(ReferencePath)" Condition="'%(Filename)' == 'ClickToHandler.AspNetCore' or '%(Filename)' == 'ClickToHandler.Otlp'" />
+      <ReferencePathWithRefAssemblies Remove="@(ReferencePathWithRefAssemblies)" Condition="'%(Filename)' == 'ClickToHandler.AspNetCore' or '%(Filename)' == 'ClickToHandler.Otlp'" />
+    </ItemGroup>
+    <Warning Code="CTH001"
+             Text="ClickToHandler.AspNetCore was restored into a $(Configuration) build (for example after 'dotnet restore' followed by 'dotnet publish -c Release --no-restore'). CLICK_TO_HANDLER is not defined, so no tracing code was compiled in, but package files may remain in the output. Run 'dotnet restore -p:Configuration=Release' before building or publishing with --no-restore." />
+  </Target>
+</Project>

@@ -15,4 +15,8 @@
     <InternalsVisibleTo Include="ClickToHandler.AspNetCore.Tests" />
     <InternalsVisibleTo Include="ClickToHandler.Benchmarks" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="buildTransitive/ClickToHandler.AspNetCore.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="buildTransitive/ClickToHandler.AspNetCore.targets" Pack="true" PackagePath="build/" />
+  </ItemGroup>
 </Project>

@@ -1,14 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <PackageReference Include="Npgsql" Version="10.0.3" />
+    <!-- click-to-handler in Debug only. Inside this repo it is a project reference; your own app uses
+         <PackageReference Include="ClickToHandler.AspNetCore" Version="..." Condition="'$(Configuration)' == 'Debug'" />
+         which brings the buildTransitive targets along automatically. -->
+    <ProjectReference Include="../../src/ClickToHandler.AspNetCore/ClickToHandler.AspNetCore.csproj" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
-
-  <!-- click-to-handler in Debug only. Inside this repo it is a project reference; your own app references the
-       ClickToHandler.AspNetCore package the same way (docs/integration.md). -->
-  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-    <ProjectReference Include="../../src/ClickToHandler.AspNetCore/ClickToHandler.AspNetCore.csproj" />
-  </ItemGroup>
-  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
-    <DefineConstants>$(DefineConstants);CLICK_TO_HANDLER</DefineConstants>
-  </PropertyGroup>
+  <Import Project="../../src/ClickToHandler.AspNetCore/buildTransitive/ClickToHandler.AspNetCore.targets" Condition="'$(Configuration)' == 'Debug'" />
 </Project>

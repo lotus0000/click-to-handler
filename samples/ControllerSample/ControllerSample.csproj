@@ -2,13 +2,8 @@
   <!-- The app's own OpenTelemetry (metrics). click-to-handler must leave it alone, and Release must keep it. -->
   <ItemGroup>
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.19.1" />
+    <!-- click-to-handler in Debug only (see MinimalApiSample.csproj). -->
+    <ProjectReference Include="../../src/ClickToHandler.AspNetCore/ClickToHandler.AspNetCore.csproj" Condition="'$(Configuration)' == 'Debug'" />
   </ItemGroup>
-
-  <!-- click-to-handler in Debug only (see MinimalApiSample.csproj). -->
-  <ItemGroup Condition="'$(Configuration)' == 'Debug'">
-    <ProjectReference Include="../../src/ClickToHandler.AspNetCore/ClickToHandler.AspNetCore.csproj" />
-  </ItemGroup>
-  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
-    <DefineConstants>$(DefineConstants);CLICK_TO_HANDLER</DefineConstants>
-  </PropertyGroup>
+  <Import Project="../../src/ClickToHandler.AspNetCore/buildTransitive/ClickToHandler.AspNetCore.targets" Condition="'$(Configuration)' == 'Debug'" />
 </Project>
