@@ -1,0 +1,107 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Full suite (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+
+      - name: Install Playwright system dependencies
+        working-directory: tests/e2e
+        run: |
+          npm ci --silent
+          npx playwright install-deps chromium-headless-shell
+
+      - name: Run all checks
+        run: scripts/test-all.sh
+
+  cross-platform:
+    name: Build and non-Docker tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+
+      - name: Build and test @codeatlas/web
+        working-directory: src/web
+        run: |
+          npm ci --silent
+          npx vitest run
+          npx tsc -p tsconfig.json --noEmit
+          npm run build --silent
+
+      - name: Test viewer
+        working-directory: src/viewer
+        run: |
+          npm ci --silent
+          npx vitest run
+          npx tsc -p tsconfig.json --noEmit
+
+      - name: Build viewer into collector wwwroot
+        run: node scripts/build-viewer.mjs
+
+      - name: Test sample web app
+        working-directory: samples/MinimalApiSample.Web
+        run: |
+          npm ci --silent
+          npx vitest run
+          npx tsc -p tsconfig.json --noEmit
+
+      - name: Check demo launcher CLI
+        run: node scripts/demo.mjs --help
+
+      - name: Build .NET solution
+        run: dotnet build
+
+      - name: Run .NET tests without Docker
+        run: >-
+          dotnet test --
+          --filter-not-class CodeAtlas.AspNetCore.Tests.DatabaseSpanTests
+          --filter-not-class Samples.Tests.MinimalApiSampleTests
+
+      - name: Verify release builds and packed tool (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          scripts/verify-release.sh
+          scripts/verify-tool.sh
