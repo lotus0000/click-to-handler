@@ -125,6 +125,40 @@ export function findNode(roots: NodeView[], spanId: string): NodeView | undefine
   return found
 }
 
+/** Span IDs that have a recorded handler or action span anywhere below them. Iterative O(N) for the whole tree. */
+export function spansWithRecordedMethodBelow(roots: NodeView[]): Set<string> {
+  const nodes: NodeView[] = []
+  const parents: number[] = []
+  const nodeStack: NodeView[] = []
+  const parentStack: number[] = []
+  for (let i = roots.length - 1; i >= 0; i--) {
+    nodeStack.push(roots[i])
+    parentStack.push(-1)
+  }
+  while (nodeStack.length > 0) {
+    const node = nodeStack.pop()!
+    const parentIdx = parentStack.pop()!
+    const idx = nodes.length
+    nodes.push(node)
+    parents.push(parentIdx)
+    const children = node.children
+    for (let i = children.length - 1; i >= 0; i--) {
+      nodeStack.push(children[i])
+      parentStack.push(idx)
+    }
+  }
+  const hasBelow = new Uint8Array(nodes.length)
+  const result = new Set<string>()
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    if (hasBelow[i]) result.add(nodes[i].span.spanId)
+    const p = parents[i]
+    if (p >= 0 && (hasBelow[i] || nodes[i].kind === 'handler' || nodes[i].kind === 'action')) {
+      hasBelow[p] = 1
+    }
+  }
+  return result
+}
+
 /**
  * Name shown in a tree row: drops a leading prefix that only repeats the kind tag already in front of it.
  * The tooltip and inspector keep the recorded span name unchanged.

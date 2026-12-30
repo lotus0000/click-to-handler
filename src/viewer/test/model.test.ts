@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { NodeView, TraceSummary } from '../src/api/types'
 import { followTarget, hasServer, matchesTerm, MAX_TRACES, mergeSummaries, statusTone } from '../src/model/activity'
 import { clock, formatMs, offsetMs, shortId } from '../src/model/time'
-import { defaultSelection, findNode, indexTree, isError, rows, traceBounds, treeSpanName } from '../src/model/tree'
+import { defaultSelection, findNode, indexTree, isError, rows, spansWithRecordedMethodBelow, traceBounds, treeSpanName } from '../src/model/tree'
 import { failure, heuristic, success, summaries } from './support'
 
 const summary = (traceId: string, startUnixNano: string, server = true): TraceSummary => ({
@@ -123,6 +123,18 @@ describe('tree', () => {
     expect(treeSpanName('handler', 'handler ')).toBe('handler ')
   })
 
+  it('computes which spans have a handler or action below them in one pass', () => {
+    const withMethod = spansWithRecordedMethodBelow(success.roots)
+    const endpoint = rows(success.roots, new Set(), 200).find(r => r.node.kind === 'endpoint')!.node
+    const handler = rows(success.roots, new Set(), 200).find(r => r.node.kind === 'handler')!.node
+    expect(withMethod.has(endpoint.span.spanId)).toBe(true)
+    expect(withMethod.has(handler.span.spanId)).toBe(false)
+
+    const heuristicWithMethod = spansWithRecordedMethodBelow(heuristic.roots)
+    const heuristicEndpoint = rows(heuristic.roots, new Set(), 200).find(r => r.node.kind === 'endpoint')!.node
+    expect(heuristicWithMethod.has(heuristicEndpoint.span.spanId)).toBe(false)
+  })
+
   it('stays fast on a 2,000-deep chain', () => {
     const base = success.roots[0]
     let node: NodeView = { ...base, children: [] }
@@ -134,6 +146,7 @@ describe('tree', () => {
     rows(roots, new Set(), 200, origin)
     findNode(roots, base.span.spanId)
     indexTree(roots)
+    spansWithRecordedMethodBelow(roots)
     defaultSelection(roots)
     expect(performance.now() - started).toBeLessThan(60)
   })

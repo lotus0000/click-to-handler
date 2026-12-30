@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { formatMs } from '@/model/time'
-import { rows, traceBounds, treeSpanName, type Row } from '@/model/tree'
+import { rows, spansWithRecordedMethodBelow, traceBounds, treeSpanName, type Row } from '@/model/tree'
 import { CorrelationBadge, GapChip, KindTag, RoutingChip } from './badges'
 
 // Indentation stops growing here so deep chains keep room for names; the real depth is shown instead.
@@ -21,6 +21,7 @@ export function ExecutionTree({ view, selected, onSelect, slowMs }: {
 }) {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const bounds = useMemo(() => traceBounds(view.roots), [view])
+  const withRecordedMethod = useMemo(() => spansWithRecordedMethodBelow(view.roots), [view])
   const total = Math.max(bounds.totalMs, 0.001)
   const list = useMemo(() => rows(view.roots, collapsed, slowMs, bounds.origin), [view, collapsed, slowMs, bounds.origin])
   const toggle = useCallback(
@@ -55,6 +56,7 @@ export function ExecutionTree({ view, selected, onSelect, slowMs }: {
               total={total}
               selected={row.node.span.spanId === selected}
               collapsed={collapsed.has(row.node.span.spanId)}
+              showRoute={row.node.code?.evidence === 'routing' && !(row.node.kind === 'endpoint' && withRecordedMethod.has(row.node.span.spanId))}
               onToggle={toggle}
               onSelect={onSelect}
             />
@@ -88,11 +90,12 @@ function Legend() {
   )
 }
 
-const TreeRow = memo(function TreeRow({ row, total, selected, collapsed, onToggle, onSelect }: {
+const TreeRow = memo(function TreeRow({ row, total, selected, collapsed, showRoute, onToggle, onSelect }: {
   row: Row
   total: number
   selected: boolean
   collapsed: boolean
+  showRoute: boolean
   onToggle: (spanId: string) => void
   onSelect: (spanId: string) => void
 }) {
@@ -140,7 +143,7 @@ const TreeRow = memo(function TreeRow({ row, total, selected, collapsed, onToggl
           <span className={cn('min-w-20 truncate', row.error && 'text-error')} title={node.span.name}>
             {treeSpanName(node.kind, node.span.name)}
           </span>
-          {node.code?.evidence === 'routing' && <RoutingChip fn={node.code.function} />}
+          {showRoute && node.code && <RoutingChip fn={node.code.function} />}
           {heuristic && <CorrelationBadge kind="heuristic" />}
           {row.error && (
             <Badge variant="outline" className="border-error/40 text-error">

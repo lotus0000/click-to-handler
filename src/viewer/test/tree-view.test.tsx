@@ -8,14 +8,53 @@ import { failure, heuristic, success } from './support'
 const items = () => screen.getAllByRole('treeitem')
 
 describe('execution tree', () => {
-  it('shows one row per span, with kinds, and routing as a chip, never as a node', () => {
-    render(<ExecutionTree view={success} selected={null} onSelect={() => {}} slowMs={200} />)
+  it('shows one row per span, with kinds, and routing as a chip only when no handler or action ran below', () => {
+    const { unmount } = render(<ExecutionTree view={success} selected={null} onSelect={() => {}} slowMs={200} />)
 
     expect(items()).toHaveLength(8)
     const endpoint = items()[3]
     expect(within(endpoint).getByText('endpoint')).toBeInTheDocument()
-    expect(within(endpoint).getByText('route → Orders.LoadAsync')).toBeInTheDocument()
+    expect(within(endpoint).queryByText('route → Orders.LoadAsync')).toBeNull()
     expect(screen.getByLabelText('Evidence legend')).toHaveTextContent(/Executed.*Routing metadata.*Linked by timing.*Not visible/)
+    unmount()
+
+    render(<ExecutionTree view={heuristic} selected={null} onSelect={() => {}} slowMs={200} />)
+    const heuristicEndpoint = items().find(i => within(i).queryByText('endpoint'))!
+    expect(within(heuristicEndpoint).getByText('route → Orders.LoadAsync')).toBeInTheDocument()
+  })
+
+  it('hides the endpoint route chip when an action is nested below the endpoint', () => {
+    const heuristicEndpoint = heuristic.roots[0].children[0].children[0].children[0]
+    const withAction: TraceView = {
+      ...heuristic,
+      roots: [{
+        ...heuristic.roots[0],
+        children: [{
+          ...heuristic.roots[0].children[0],
+          children: [{
+            ...heuristic.roots[0].children[0].children[0],
+            children: [{
+              ...heuristicEndpoint,
+              children: [{
+                ...heuristicEndpoint.children[0],
+                kind: 'internal',
+                span: { ...heuristicEndpoint.children[0].span, spanId: 'mid-1', name: 'filter' },
+                children: [{
+                  ...heuristicEndpoint.children[0],
+                  kind: 'action',
+                  span: { ...heuristicEndpoint.children[0].span, spanId: 'act-2', name: 'action OrdersController.List' },
+                  children: [],
+                }],
+              }],
+            }],
+          }],
+        }],
+      }],
+    }
+
+    render(<ExecutionTree view={withAction} selected={null} onSelect={() => {}} slowMs={200} />)
+    const endpointRow = items().find(i => within(i).queryByText('endpoint'))!
+    expect(within(endpointRow).queryByText('route → Orders.LoadAsync')).toBeNull()
   })
 
   it('collapses and expands', async () => {

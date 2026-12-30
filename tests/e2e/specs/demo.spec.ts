@@ -30,7 +30,7 @@ test('Create Order: click → tree → handler source → database span without 
     await expect(rows(viewer).filter({ hasText: kind }).first()).toBeVisible()
   await expect(rows(viewer).filter({ hasText: 'SELECT products' })).toHaveCount(1)
   await expect(rows(viewer).filter({ hasText: 'INSERT orders' })).toHaveCount(1)
-  await expect(rows(viewer).filter({ hasText: 'route → OrderEndpoints.CreateOrder' })).toHaveCount(1)
+  await expect(rows(viewer).filter({ hasText: 'route → OrderEndpoints.CreateOrder' })).toHaveCount(0)
 
   await rowOf(viewer, 'handler').click()
   await expect(inspector(viewer).getByRole('heading', { name: 'MinimalApiSample.Orders.OrderEndpoints.CreateOrder' })).toBeVisible()
