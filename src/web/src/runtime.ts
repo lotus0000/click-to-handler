@@ -96,10 +96,10 @@ export function initCodeAtlas(options: CodeAtlasOptions): CodeAtlasHandle {
 
   function heuristicFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const recent = recentPending()
+    if (!recent) return original(input, init)
     const request = input instanceof Request ? input : undefined
-    const carriesTrace = new Headers(init?.headers ?? request?.headers).has('traceparent')
     // Checked here too, so an untraceable request (collector, cross-origin) never creates the interaction span.
-    if (!recent || carriesTrace || !traceable(resolve(input))) return original(input, init)
+    if (headersCarryTrace(init?.headers ?? request?.headers) || !traceable(resolve(input))) return original(input, init)
     return tracedFetch(heuristicSpan(recent), 'heuristic', input, init)
   }
 
@@ -240,6 +240,17 @@ function axiosUrl(config: AxiosLikeConfig): URL {
     ? (url ? `${config.baseURL.replace(/\/?\/$/, '')}/${url.replace(/^\/+/, '')}` : config.baseURL)
     : url
   return new URL(full, location.href)
+}
+
+function headersCarryTrace(headers: HeadersInit | undefined): boolean {
+  if (!headers) return false
+  if (headers instanceof Headers) return headers.has('traceparent')
+  if (Array.isArray(headers)) {
+    for (let i = 0; i < headers.length; i++) if (headers[i][0].toLowerCase() === 'traceparent') return true
+    return false
+  }
+  for (const key in headers) if (key.toLowerCase() === 'traceparent') return true
+  return false
 }
 
 function axiosCarriesTrace(headers: unknown): boolean {
