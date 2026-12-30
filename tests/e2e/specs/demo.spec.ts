@@ -24,7 +24,7 @@ test('Create Order: click → tree → handler source → database span without 
   await expect(shop.getByRole('status')).toHaveText('Order created (HTTP 201)')
 
   await expect(trace(viewer).getByText('Create order', { exact: true }).first()).toBeVisible()
-  await expect(trace(viewer).getByText('explicit')).toBeVisible()
+  await expect(trace(viewer).getByText('linked by timing')).toHaveCount(0)
   await expect(trace(viewer).getByText('201', { exact: true })).toBeVisible()
   for (const kind of ['interaction', 'browser-request', 'server', 'endpoint', 'handler'])
     await expect(rows(viewer).filter({ hasText: kind }).first()).toBeVisible()
@@ -126,7 +126,7 @@ test('Refresh products is linked by timing; Axios with ix.axiosConfig() is linke
   await shop.getByRole('button', { name: 'Create Order (Axios)' }).click()
   await expect(shop.getByRole('status')).toHaveText('Order created with Axios (HTTP 201)')
   await expect(trace(viewer).getByText('Create order (Axios)', { exact: true }).first()).toBeVisible()
-  await expect(trace(viewer).getByText('explicit')).toBeVisible()
+  await expect(trace(viewer).getByText('linked by timing')).toHaveCount(0)
   await expect(rows(viewer).filter({ hasText: 'handler' })).toHaveCount(1)
 })
 

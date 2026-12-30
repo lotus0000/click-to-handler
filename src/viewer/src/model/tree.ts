@@ -168,17 +168,24 @@ export const displayName = (node: NodeView) =>
 /** The method's full name, or its place when it has none. */
 export const methodName = (code: CodeRef) => code.place ?? code.function
 
+/** "Shop.OrderEndpoints.Create" → "OrderEndpoints.Create". */
+export const shortFunction = (fn: string) => fn.split('.').slice(-2).join('.')
+
+/** The display name MVC gives a controller action by itself: "Shop.OrdersController.Create (Shop)". Any other name is the app's own. */
+const mvcDisplayName = (code: CodeRef) => `${code.function} (${code.assembly.split(/[\\/]/).at(-1)!.replace(/\.dll$/i, '')})`
+
 /**
  * Name shown in a tree row: drops a leading prefix that only repeats the kind tag already in front of it.
  * The tooltip and inspector keep the recorded span name unchanged.
  */
-export function treeSpanName(kind: string, name: string, hasRouteChip = false): string {
+export function treeSpanName(kind: string, name: string, hasRouteChip = false, code: CodeRef | null = null): string {
   let stripped = name
   if (kind === 'interaction' && name.startsWith('interaction: ')) {
     stripped = name.slice('interaction: '.length)
   } else if (kind === 'endpoint' && name.startsWith('endpoint ')) {
     stripped = name.slice('endpoint '.length)
     if (stripped.startsWith('HTTP: ')) stripped = stripped.slice('HTTP: '.length)
+    if (code && stripped === mvcDisplayName(code)) stripped = shortFunction(code.function)
   } else if (kind === 'handler' && name.startsWith('handler ')) {
     stripped = name.slice('handler '.length)
   } else if (kind === 'action' && name.startsWith('action ')) {

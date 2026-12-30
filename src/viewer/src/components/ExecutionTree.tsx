@@ -5,7 +5,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { formatMs } from '@/model/time'
 import { displayName, rows, spansWithRecordedMethodBelow, traceBounds, treeSpanName, type Row } from '@/model/tree'
-import { CorrelationBadge, GapChip, isWarningGap, KindTag, RoutingChip } from './badges'
+import { GapChip, isWarningGap, KindTag, RoutingChip, TimingBadge } from './badges'
 
 // Indentation stops growing here so deep chains keep room for names; the real depth is shown instead.
 const MAX_INDENT_LEVELS = 12
@@ -117,10 +117,10 @@ const TreeRow = memo(function TreeRow({ row, total, selected, collapsed, showRou
             {row.depth > MAX_INDENT_LEVELS && <span className="shrink-0 font-mono text-[11px] text-muted-foreground">depth {row.depth + 1}</span>}
             <KindTag kind={node.kind} />
             <span className={cn('min-w-0 max-w-full truncate', row.error && 'text-error')} title={node.span.name}>
-              {treeSpanName(node.kind, displayName(node), showRoute)}
+              {treeSpanName(node.kind, displayName(node), showRoute, node.code)}
             </span>
             {showRoute && node.code && <RoutingChip code={node.code} />}
-            {node.kind === 'interaction' && node.correlation === 'heuristic' && <CorrelationBadge kind="heuristic" />}
+            {node.kind === 'interaction' && <TimingBadge correlation={node.correlation} />}
             {row.error && <span className="sr-only">error</span>}
           </div>
         </div>

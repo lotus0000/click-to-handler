@@ -3,20 +3,15 @@ import { Fragment } from 'react'
 import type { CodeRef, Gap, TraceSummary } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { statusOf, statusTone } from '@/model/activity'
+import { shortFunction } from '@/model/tree'
 import { cn } from '@/lib/utils'
 
-/** "Shop.OrderEndpoints.Create" → "OrderEndpoints.Create". */
-export const shortFunction = (fn: string) => fn.split('.').slice(-2).join('.')
-
-export function CorrelationBadge({ kind }: { kind: string }) {
-  const byTiming = kind === 'heuristic'
+/** Marks a link by timing. An exact link needs no mark. */
+export function TimingBadge({ correlation }: { correlation: string | null }) {
+  if (correlation !== 'heuristic') return null
   return (
-    <Badge
-      variant="outline"
-      title={byTiming ? 'A request that starts within a second after a click is joined to it' : undefined}
-      className="text-muted-foreground"
-    >
-      {byTiming ? 'linked by timing' : kind}
+    <Badge variant="outline" title="A request that starts within a second after a click is joined to it" className="text-muted-foreground">
+      linked by timing
     </Badge>
   )
 }

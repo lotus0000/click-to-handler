@@ -3,8 +3,8 @@ import type { CollectorInfo, FrameView, NodeView, SpanEvent, TraceView } from '@
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { clock, formatMs } from '@/model/time'
-import { displayName, indexTree, isError, methodName } from '@/model/tree'
-import { CorrelationBadge, GapNote, KindTag, RoutingChip, shortFunction } from './badges'
+import { displayName, indexTree, isError, methodName, shortFunction } from '@/model/tree'
+import { GapNote, KindTag, RoutingChip, TimingBadge } from './badges'
 import { SourcePanel, type SourceTarget } from './SourcePanel'
 
 /** A line of a stack trace, by its numbers; "method" is the step's own method. */
@@ -64,7 +64,7 @@ export function Inspector({ view, spanId, info, dark, onSelect }: {
               <KindTag kind={node.kind} />
               {node.code?.evidence !== 'routing' && <Badge variant="outline" className="border-executed/40 text-executed">executed</Badge>}
               {(node.code?.evidence === 'routing' || node.code?.evidence === 'stack') && <RoutingChip code={node.code} />}
-              {node.correlation && (node.kind === 'interaction' || node.correlation !== 'heuristic') && <CorrelationBadge kind={node.correlation} />}
+              {node.kind === 'interaction' && <TimingBadge correlation={node.correlation} />}
               {isError(node) && <Badge variant="outline" className="border-error/40 text-error">error</Badge>}
             </div>
             <h2 className="break-words font-mono text-sm font-medium">

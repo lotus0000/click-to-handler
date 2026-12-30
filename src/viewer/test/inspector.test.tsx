@@ -90,6 +90,13 @@ describe('inspector', () => {
     expect(screen.getByRole('heading', { name: 'handler Program.cs:30' })).toBeInTheDocument()
   })
 
+  it('an exact link needs no mark; the recorded attribute stays', () => {
+    const interaction = byKind(success, 'interaction')
+    render(<Inspector view={success} spanId={interaction.span.spanId} info={info} dark={false} onSelect={() => {}} />)
+
+    expect(screen.getAllByText('explicit').map(e => e.closest('section')?.getAttribute('aria-label'))).toEqual(['Attributes'])
+  })
+
   it('a request to another origin says where its server steps are', () => {
     const request = byKind(otherOrigin, 'browser-request')
     render(<Inspector view={otherOrigin} spanId={request.span.spanId} info={info} dark={false} onSelect={() => {}} />)

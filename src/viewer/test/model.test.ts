@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { NodeView, TraceSummary } from '../src/api/types'
+import type { CodeRef, NodeView, TraceSummary } from '../src/api/types'
 import { followTarget, hasServer, matchesTerm, MAX_TRACES, mergeSummaries, requestText, statusTone } from '../src/model/activity'
 import { clock, formatMs, offsetMs, shortId } from '../src/model/time'
 import { defaultSelection, findNode, indexTree, isError, rows, spansWithRecordedMethodBelow, traceBounds, treeSpanName } from '../src/model/tree'
@@ -156,6 +156,16 @@ describe('tree', () => {
     expect(treeSpanName('internal', 'handler something')).toBe('handler something')
     expect(treeSpanName('endpoint', 'HTTP: POST /api/orders')).toBe('HTTP: POST /api/orders')
     expect(treeSpanName('handler', 'handler ')).toBe('handler ')
+  })
+
+  it('shortens only the display name that MVC gives a controller action', () => {
+    const code = { ...success.roots[0].children[0].children[0].children[0].code!, assembly: '/app/bin/Shop.Api.dll', function: 'Shop.Api.Controllers.OrdersController.Create' }
+    const tree = (name: string, c: CodeRef | null = code) => treeSpanName('endpoint', name, false, c)
+    expect(tree('endpoint Shop.Api.Controllers.OrdersController.Create (Shop.Api)')).toBe('OrdersController.Create')
+    expect(tree('endpoint Shop.Api.Controllers.OrdersController.Create (Shop.Api)', { ...code, assembly: 'C:\\app\\Shop.Api.dll' })).toBe('OrdersController.Create')
+    for (const own of ['Create.An.Order (Shop.Api)', 'Shop.Api.Controllers.OrdersController.Create', 'Shop.Api.Controllers.OrdersController.Create (new)'])
+      expect(tree(`endpoint ${own}`)).toBe(own)
+    expect(tree('endpoint A.B.C (D)', null)).toBe('A.B.C (D)')
   })
 
   it('computes which spans have a handler or action below them in one pass', () => {
