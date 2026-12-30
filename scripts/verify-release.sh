@@ -27,6 +27,14 @@ copy_fixture() {
     <add key="click-to-handler-local" value="$root/artifacts/nuget" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
+  <packageSourceMapping>
+    <packageSource key="click-to-handler-local">
+      <package pattern="ClickToHandler*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
 </configuration>
 EOF
 }
@@ -56,6 +64,29 @@ check() {
   if eval "$2"; then echo "PASS  $1"; else echo "FAIL  $1"; failed=1; fi
 }
 check "Debug contains ClickToHandler.AspNetCore.dll"              '[ -f "$work/Debug/ClickToHandler.AspNetCore.dll" ]'
+check "all clicktohandler* NuGet packages came from local feed"   'node -e '\''
+const fs = require("node:fs");
+const path = require("node:path");
+const [pkgsDir, feedDir] = process.argv.slice(1);
+const norm = p => path.resolve(p).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+const expected = norm(feedDir);
+const matches = fs.readdirSync(pkgsDir).filter(d => d.toLowerCase().startsWith("clicktohandler"));
+if (matches.length === 0) { console.error("no clicktohandler* packages restored"); process.exit(1); }
+let checked = 0;
+for (const pkg of matches) {
+  for (const ver of fs.readdirSync(path.join(pkgsDir, pkg))) {
+    const metaFile = path.join(pkgsDir, pkg, ver, ".nupkg.metadata");
+    if (!fs.existsSync(metaFile)) continue;
+    const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+    if (norm(meta.source || "") !== expected) {
+      console.error(`${pkg}/${ver} came from ${meta.source}, expected ${feedDir}`);
+      process.exit(1);
+    }
+    checked++;
+  }
+}
+if (checked === 0) { console.error("no .nupkg.metadata files found for clicktohandler*"); process.exit(1); }
+'\'' "$NUGET_PACKAGES" "$root/artifacts/nuget"'
 check "Debug app assembly references ClickToHandler.AspNetCore"   'grep -aq "ClickToHandler.AspNetCore" "$work/Debug/ReleaseFixtureApp.dll"'
 check "Debug emits no CTH001 warning"                             '! grep -q "CTH001" "$work/direct-Debug.log"'
 check "Release has no click-to-handler assemblies"                '! ls "$work/Release" | grep -qi clicktohandler'

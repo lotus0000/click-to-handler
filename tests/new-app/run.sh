@@ -43,7 +43,16 @@ fi
 (cd "$root/tests/e2e" && npx playwright install chromium-headless-shell > /dev/null)
 
 export NUGET_PACKAGES="$work/nuget-cache"
-dotnet tool install ClickToHandler --version "$version" --tool-path "$work/tool" --add-source "$root/artifacts/nuget" > /dev/null
+cat > "$work/tool-nuget.config" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="click-to-handler-local" value="$root/artifacts/nuget" />
+  </packageSources>
+</configuration>
+EOF
+dotnet tool install ClickToHandler --version "$version" --tool-path "$work/tool" --configfile "$work/tool-nuget.config" > /dev/null
 
 mkdir -p "$work/app"
 cp -R "$root/tests/new-app/api" "$work/app/api"
@@ -64,10 +73,42 @@ cat > "$work/app/api/nuget.config" <<EOF
     <add key="click-to-handler-local" value="$root/artifacts/nuget" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
+  <packageSourceMapping>
+    <packageSource key="click-to-handler-local">
+      <package pattern="ClickToHandler*" />
+    </packageSource>
+    <packageSource key="nuget.org">
+      <package pattern="*" />
+    </packageSource>
+  </packageSourceMapping>
 </configuration>
 EOF
 
 dotnet build "$work/app/api/NewApp.Api.csproj" -c Debug --nologo -v q > /dev/null
+node -e '
+const fs = require("node:fs");
+const path = require("node:path");
+const [pkgsDir, feedDir] = process.argv.slice(1);
+const norm = p => path.resolve(p).replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+const expected = norm(feedDir);
+const matches = fs.readdirSync(pkgsDir).filter(d => d.toLowerCase().startsWith("clicktohandler"));
+if (matches.length === 0) { console.error("FAIL  no clicktohandler* packages restored"); process.exit(1); }
+let checked = 0;
+for (const pkg of matches) {
+  for (const ver of fs.readdirSync(path.join(pkgsDir, pkg))) {
+    const metaFile = path.join(pkgsDir, pkg, ver, ".nupkg.metadata");
+    if (!fs.existsSync(metaFile)) continue;
+    const meta = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+    if (norm(meta.source || "") !== expected) {
+      console.error(`FAIL  ${pkg}/${ver} came from ${meta.source}, expected ${feedDir}`);
+      process.exit(1);
+    }
+    checked++;
+  }
+}
+if (checked === 0) { console.error("FAIL  no .nupkg.metadata files found for clicktohandler*"); process.exit(1); }
+console.log(`PASS  all ${checked} clicktohandler* NuGet packages came from local feed`);
+' "$NUGET_PACKAGES" "$root/artifacts/nuget"
 (
   cd "$work/app/web"
   npm install --no-audit --no-fund --silent

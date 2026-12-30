@@ -23,7 +23,16 @@ if [ -z "${DOTNET_ROOT:-}" ]; then
   dotnet_dir="$(dirname "$(readlink -f "$(command -v dotnet)")")"
   export DOTNET_ROOT="$(native_path "$dotnet_dir")"
 fi
-dotnet tool install ClickToHandler --version "$version" --tool-path "$work/tool" --add-source "$root/artifacts/nuget" > /dev/null
+cat > "$work/tool-nuget.config" <<EOF
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="click-to-handler-local" value="$root/artifacts/nuget" />
+  </packageSources>
+</configuration>
+EOF
+dotnet tool install ClickToHandler --version "$version" --tool-path "$work/tool" --configfile "$work/tool-nuget.config" > /dev/null
 
 free_port() {
   node -e 'import("node:net").then((n) => { const s = n.createServer(); s.listen(0, "127.0.0.1", () => { console.log(String(s.address().port)); s.close(); }); })'
