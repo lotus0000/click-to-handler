@@ -75,7 +75,7 @@ internal static class CollectorCli
         Options:
           --urls <url>                Listening address (loopback only; default: http://127.0.0.1:4318)
           --source-root <paths>       Comma-separated source folders (default: current directory)
-          --public-url <url>          Public address when behind a path proxy (e.g. /absproxy/4318/)
+          --public-url <url>          Public address when behind a path proxy (e.g. https://code.example.com/absproxy/4318/)
           --allowed-origin <origins>  Comma-separated browser origins allowed for direct OTLP posts
           --editor <kind>             Editor launcher: auto (default), code-server, vscode, cursor, rider, or none
           --editor-command <path>     Full path to the editor command-line launcher
