@@ -1,60 +1,131 @@
 # click-to-handler
 
-Click something in your React app and see what your ASP.NET Core backend actually executed — then open the exact
-source of any step. Everything shown comes from recorded spans; what was not recorded is shown as unknown, never guessed.
+**Click a button in your React app. See the request, the ASP.NET Core handler and the database calls it ran. Open the source in your editor, or ask your coding agent why it failed.**
 
-click-to-handler is a local development tool. Release builds of your app contain none of it.
+![A click on "Create Order" in a small shop, and next to it the recorded steps: the request, the endpoint, the handler and three database calls. A click on the handler shows its source.](docs/images/demo.gif)
 
-## See it in 2 minutes
+[![CI](https://github.com/lotus0000/click-to-handler/actions/workflows/ci.yml/badge.svg)](https://github.com/lotus0000/click-to-handler/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/v/ClickToHandler.AspNetCore?label=NuGet)](https://www.nuget.org/packages/ClickToHandler.AspNetCore)
+[![npm](https://img.shields.io/npm/v/click-to-handler?label=npm)](https://www.npmjs.com/package/click-to-handler)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Needs .NET 10, Node 24 and Docker (Docker only runs the sample's Postgres).
+English | [繁體中文](README.zh-TW.md)
+
+It is a local development tool. Release builds of your app contain none of it.
+
+## Quick start
+
+You need the .NET 10 SDK or newer, and a frontend that uses Vite 6 or newer.
+
+**1. Start the viewer** in the folder of your repository:
 
 ```bash
-scripts/demo.sh
+dotnet tool install -g ClickToHandler
+click-to-handler
 ```
 
-Open the two printed URLs side by side, click **Create Order** in the app, and watch the viewer: the click, the request,
-the endpoint, the handler, and its three database operations (`SELECT`, `UPDATE`, `INSERT`). Select the handler to see its source; **Open in
-code-server** jumps to it. **Create Order (out of stock)** shows a failing request with its exception.
+**2. Add the package to your web project**, for Debug builds only:
 
-Working in code-server from another machine? Start it from a code-server terminal with your code-server address:
+```xml
+<PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+```
+
+and switch it on in `Program.cs`, before `builder.Build()`:
+
+```csharp
+#if CLICK_TO_HANDLER
+builder.AddClickToHandler();
+#endif
+```
+
+**3. Add the plugin to Vite:**
 
 ```bash
-CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
+npm install -D click-to-handler
 ```
 
-## Use it in your own app
+```ts
+// vite.config.ts
+import { clickToHandler } from 'click-to-handler/vite'
 
-Package distribution: see the [usage guide (English)](docs/usage.en.md) or
-[使用教學 (繁體中文)](docs/usage.zh-TW.md) for installation and
-[AI prompts (English)](docs/ai-prompts.en.md) or [AI prompts (繁體中文)](docs/ai-prompts.zh-TW.md)
-for integration and evidence-based debugging.
-Source and packaged binaries are distributed through the public GitHub repository and its Releases;
-no packages are published to public NuGet or npm registries.
+export default defineConfig({
+  plugins: [react(), clickToHandler()],
+})
+```
 
-1. `scripts/pack-local.sh` builds the packages into `artifacts/` (nothing is published).
-2. Backend: reference `ClickToHandler.AspNetCore` in Debug and call `builder.AddClickToHandler()` — see
-   [docs/integration.md](docs/integration.md).
-3. Frontend (optional): add `click-to-handler` and load its runtime in development — same guide.
-4. Run the collector: `dotnet run --project src/ClickToHandler.Collector -- --source-root /path/to/your/app`
-   (or install the `click-to-handler` tool), and open <http://127.0.0.1:4318>.
+Now start your app as usual, open <http://127.0.0.1:4318> and click something. If nothing shows up, see [the usage guide](docs/usage.en.md).
 
-## What it shows, and what it does not
+<details>
+<summary>Or let your coding agent do it</summary>
 
-- Recorded: the browser interaction (explicit or linked by timing), the HTTP request, the endpoint, the controller
-  action or Minimal API handler, database calls (Npgsql, as "operation + tables", never SQL text), outgoing HTTP calls,
-  and exceptions.
-- Not recorded in this version: methods called inside a handler (services, repositories). Their database calls appear
-  under the handler, and they appear in exception stack traces. See [docs/limitations.md](docs/limitations.md).
+```text
+Add click-to-handler to this project. Follow the quick start in
+https://github.com/lotus0000/click-to-handler exactly, and change only the
+web project file, Program.cs and the Vite config. Then build the project,
+run its tests, and start the viewer and the app. Tell me what the viewer
+shows after one click.
+```
 
-## Repository
+</details>
 
-| Path | What |
+## Let your coding agent read it
+
+```bash
+claude mcp add click-to-handler -- click-to-handler mcp
+```
+
+Then click something in your app and ask: "My last click failed. Why?" The agent reads the same steps as you, with file and line. [Setup for Cursor, VS Code and others](docs/coding-agents.md)
+
+## Try it with the sample shop
+
+```bash
+git clone https://github.com/lotus0000/click-to-handler
+cd click-to-handler
+node scripts/demo.mjs
+```
+
+This needs the .NET 10 SDK, Node 24, and Docker for the shop's PostgreSQL. It prints two addresses: the shop and the viewer.
+
+## What you see
+
+| Step | Where it comes from | Extra code |
+|---|---|---|
+| The click | the browser | none |
+| The request | `fetch` and `XMLHttpRequest`, so Axios too | none |
+| The endpoint, with your handler's source | ASP.NET Core, for Minimal APIs and controllers | none |
+| The handler alone, without binding and filters | controllers: automatic. Minimal APIs: `.WithClickToHandlerSpan()` | one call |
+| Database calls | PostgreSQL through Npgsql, also below EF Core and Dapper | none |
+| Calls to other services | `HttpClient` | none |
+| The exception, on the step that failed | ASP.NET Core and the steps above | none |
+
+**Nothing is guessed.** The viewer shows only what was recorded, and says so where something is missing. One link rests on timing: a request that starts within a second after a click is joined to that click and marked "heuristic". Use [`trackInteraction`](docs/integration.md) where you need certainty.
+
+## Is it safe to add?
+
+- **Release builds contain none of it.** A test publishes the sample apps in Release and fails if anything of click-to-handler is left. If your Dockerfile runs `dotnet restore` as a separate step, write `dotnet restore -p:Configuration=Release` there; the build warns you if you forget.
+- **Nothing leaves your computer.** The viewer listens on 127.0.0.1 only and loads nothing from the internet. If you connect a coding agent, what it reads goes to the model you use.
+- **No SQL text, parameters, headers or bodies are recorded.** A database call shows as `UPDATE products`. Exception messages and stack traces are shown.
+- **It costs less than 0.1 ms per request** in [our benchmark](benchmarks/README.md). When the viewer is not running, your app works as before.
+- **Your own OpenTelemetry stays as it is.** click-to-handler then follows your sampling and changes nothing.
+
+## What it does not do yet
+
+- Databases other than PostgreSQL.
+- Steps for the services and repositories that your handler calls. Their database calls and exceptions do show.
+- Opening files in Visual Studio. VS Code, Rider and code-server work; for others there is "Copy path:line".
+- Apps below .NET 10.
+
+[All known limits](docs/limitations.md)
+
+## Which tool when?
+
+| You want to | Use |
 |---|---|
-| `src/ClickToHandler.AspNetCore` | Backend integration (Debug only) |
-| `src/web` | `click-to-handler`, browser integration |
-| `src/ClickToHandler.Collector` | The collector and the viewer it serves (`click-to-handler` dotnet tool) |
-| `src/viewer` | The viewer (React) |
-| `samples/` | `MinimalApiSample` (+ `.Web`), `ControllerSample` |
-| `scripts/test-all.sh` | Every automated check |
-| `docs/manual-checks.md` | Checks that need a person |
+| open the React component behind an element | [click-to-component](https://github.com/ericclemmons/click-to-component), [LocatorJS](https://github.com/infi-pc/locatorjs) |
+| follow requests through many services | [Aspire dashboard](https://aspire.dev/dashboard/standalone/), [Jaeger](https://www.jaegertracing.io/) |
+| see SQL text and timings on the page itself | [MiniProfiler](https://github.com/MiniProfiler/dotnet) |
+| get from a click to the server code it ran | click-to-handler |
+
+## More
+
+[Usage guide](docs/usage.en.md) · [Integration details](docs/integration.md) · [Coding agents](docs/coding-agents.md) · [Prompts](docs/ai-prompts.en.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE)

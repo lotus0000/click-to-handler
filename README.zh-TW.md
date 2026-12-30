@@ -1,0 +1,129 @@
+# click-to-handler
+
+**在 React 畫面點一下按鈕，直接看到送出的請求、執行的 ASP.NET Core handler 和資料庫查詢。點下去就能在編輯器打開原始碼，或直接問你的 coding agent 為什麼失敗。**
+
+![在範例商店按下「Create Order」後，旁邊即時列出錄下的步驟：請求、endpoint、handler 與三次資料庫查詢；點選 handler 即顯示對應原始碼。](docs/images/demo.gif)
+
+[![CI](https://github.com/lotus0000/click-to-handler/actions/workflows/ci.yml/badge.svg)](https://github.com/lotus0000/click-to-handler/actions/workflows/ci.yml)
+[![NuGet](https://img.shields.io/nuget/v/ClickToHandler.AspNetCore?label=NuGet)](https://www.nuget.org/packages/ClickToHandler.AspNetCore)
+[![npm](https://img.shields.io/npm/v/click-to-handler?label=npm)](https://www.npmjs.com/package/click-to-handler)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
+[English](README.md) | 繁體中文
+
+這是一套本地開發工具。你的 Release 建置不會包含它任何一部分。
+
+## 快速開始
+
+你需要 .NET 10 SDK 以上，以及使用 Vite 6 以上的前端專案。
+
+**1. 在專案目錄啟動 viewer：**
+
+```bash
+dotnet tool install -g ClickToHandler
+click-to-handler
+```
+
+**2. 在 Web 專案加入套件**，僅限 Debug 建置：
+
+```xml
+<PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+```
+
+並在 `Program.cs` 的 `builder.Build()` 之前啟用：
+
+```csharp
+#if CLICK_TO_HANDLER
+builder.AddClickToHandler();
+#endif
+```
+
+**3. 在 Vite 加入 plugin：**
+
+```bash
+npm install -D click-to-handler
+```
+
+```ts
+// vite.config.ts
+import { clickToHandler } from 'click-to-handler/vite'
+
+export default defineConfig({
+  plugins: [react(), clickToHandler()],
+})
+```
+
+接著照常啟動你的專案，打開 <http://127.0.0.1:4318>，在畫面上點點看。如果沒看到資料，請看[使用教學](docs/usage.zh-TW.md)。
+
+<details>
+<summary>或交給 coding agent 幫你裝</summary>
+
+```text
+把 click-to-handler 加進這個專案。請完全照 https://github.com/lotus0000/click-to-handler
+的快速開始步驟做，只修改 Web 專案檔、Program.cs 和 Vite 設定。接著建置專案、跑測試，
+然後啟動 viewer 與應用程式，點一次畫面後告訴我 viewer 顯示了什麼。
+```
+
+</details>
+
+## 讓 coding agent 直接讀取
+
+```bash
+claude mcp add click-to-handler -- click-to-handler mcp
+```
+
+在畫面上操作完，直接問它：「我剛才點的那一下為什麼失敗？」它看到的步驟跟你一樣，包含檔案和行號。[Cursor、VS Code 等其他工具的設定方式](docs/coding-agents.md)
+
+## 用範例商店試跑
+
+```bash
+git clone https://github.com/lotus0000/click-to-handler
+cd click-to-handler
+node scripts/demo.mjs
+```
+
+需要 .NET 10 SDK、Node 24，以及用來跑範例 PostgreSQL 的 Docker。啟動後會印出兩個網址：商店與 viewer。
+
+## 你會看到什麼
+
+| 步驟 | 資料來源 | 額外程式碼 |
+|---|---|---|
+| 點擊操作 | 瀏覽器 | 不需要 |
+| HTTP 請求 | `fetch` 與 `XMLHttpRequest`（含 Axios） | 不需要 |
+| Endpoint 與對應 handler 原始碼 | ASP.NET Core（Minimal API 與 controller） | 不需要 |
+| 單獨的 handler（不含 binding 與 filter） | controller 自動提供；Minimal API 加 `.WithClickToHandlerSpan()` | 一行呼叫 |
+| 資料庫查詢 | 透過 Npgsql 執行的 PostgreSQL（含 EF Core 與 Dapper 底層） | 不需要 |
+| 呼叫其他服務 | `HttpClient` | 不需要 |
+| 發生例外的那個步驟 | ASP.NET Core 與上述各步驟 | 不需要 |
+
+**不靠猜測。** viewer 只顯示實際錄到的資料，缺少的部分會直接標出來。唯一靠時間推論的連結是：點擊後一秒內發出的請求會歸到那次點擊下，並標記為 `heuristic`。需要精確對應時，改用 [`trackInteraction`](docs/integration.md)。
+
+## 加進專案安全嗎？
+
+- **Release 建置完全不包含它。** 自動化測試會以 Release 發佈範例專案，只要殘留任何 click-to-handler 內容就會失敗。如果你的 Dockerfile 把 `dotnet restore` 獨立成一步，請寫 `dotnet restore -p:Configuration=Release`；漏掉時建置會提醒你。
+- **資料不會離開你的電腦。** viewer 只監聽 `127.0.0.1`，也不會從網路載入資源。若接上 coding agent，它讀取的資料會送到你使用的模型。
+- **不記錄 SQL 原文、參數、header 或 body。** 資料庫查詢只顯示像 `UPDATE products` 這樣的摘要。例外訊息與 stack trace 會顯示。
+- **每次請求額外負擔低於 0.1 ms**，詳見[效能測試](benchmarks/README.md)。viewer 沒開時，你的應用程式照常運作。
+- **不影響原有的 OpenTelemetry。** click-to-handler 會沿用你原本的 sampling 設定，不做任何改動。
+
+## 目前還不支援
+
+- PostgreSQL 以外的資料庫。
+- Handler 內部呼叫的 service 與 repository 方法（但它們執行的資料庫查詢和例外都會顯示）。
+- 在 Visual Studio 開啟檔案。支援 VS Code、Rider 與 code-server；其他編輯器可用「Copy path:line」。
+- .NET 10 以下的專案。
+
+[查看所有已知限制](docs/limitations.md)
+
+## 什麼情境用哪套工具？
+
+| 你想要 | 建議工具 |
+|---|---|
+| 從畫面元素打開對應的 React 元件 | [click-to-component](https://github.com/ericclemmons/click-to-component)、[LocatorJS](https://github.com/infi-pc/locatorjs) |
+| 跨多個服務追蹤請求鏈 | [Aspire dashboard](https://aspire.dev/dashboard/standalone/)、[Jaeger](https://www.jaegertracing.io/) |
+| 直接在頁面上看 SQL 原文與耗時 | [MiniProfiler](https://github.com/MiniProfiler/dotnet) |
+| 從畫面點擊一路追到執行的後端程式碼 | click-to-handler |
+
+## 更多文件
+
+[使用教學](docs/usage.zh-TW.md) · [整合細節](docs/integration.md) · [Coding agents](docs/coding-agents.md) · [AI Prompts](docs/ai-prompts.zh-TW.md) · [參與貢獻](CONTRIBUTING.md) · [MIT 授權](LICENSE)
