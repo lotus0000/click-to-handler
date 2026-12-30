@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  linux:
+    name: Full suite (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Install Playwright system dependencies
+        working-directory: tests/e2e
+        run: |
+          npm ci --silent
+          npx playwright install-deps chromium-headless-shell
+
+      - name: Run all checks
+        run: scripts/test-all.sh
+
+  cross-platform:
+    name: Build and non-Docker tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # GitHub is sometimes out of macOS machines, and a job that never starts fails the whole run. So macOS runs only
+        # when started by hand; the maintainers run scripts/test-all.sh on a Mac before they push.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["windows-latest", "macos-latest"]' || '["windows-latest"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Build and test click-to-handler
+        working-directory: src/web
+        run: |
+          npm ci --silent
+          npx vitest run
+          npx tsc -p tsconfig.json --noEmit
+          npm run build --silent
+
+      - name: Test viewer
+        working-directory: src/viewer
+        run: |
+          npm ci --silent
+          npx vitest run
+          npx tsc -p tsconfig.json --noEmit
+
+      - name: Build viewer into collector wwwroot
+        run: node scripts/build-viewer.mjs
+
+      - name: Test sample web app
+        working-directory: samples/MinimalApiSample.Web
+        run: |
+          npm ci --silent
+          npx vitest run
+          npx tsc -p tsconfig.json --noEmit
+
+      - name: Check demo launcher CLI
+        run: node scripts/demo.mjs --help
+
+      - name: Build .NET solution
+        run: dotnet build
+
+      - name: Run .NET tests without Docker
+        run: >-
+          dotnet test --
+          --filter-not-class ClickToHandler.AspNetCore.Tests.DatabaseSpanTests
+          --filter-not-class Samples.Tests.MinimalApiSampleTests
+
+      - name: Verify release builds
+        run: scripts/verify-release.sh
+
+      - name: Verify packed tool
+        run: scripts/verify-tool.sh

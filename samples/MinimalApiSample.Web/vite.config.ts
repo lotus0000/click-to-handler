@@ -8,7 +8,7 @@ export default defineConfig(({ command, mode }) => {
   const publicUrl = env.DEV_PUBLIC_URL ? new URL(env.DEV_PUBLIC_URL) : undefined
   const base = publicUrl ? publicUrl.pathname.replace(/\/?$/, '/') : '/'
   const api = env.SAMPLE_API || 'http://127.0.0.1:5180'
-  const collector = env.CODEATLAS_COLLECTOR || 'http://127.0.0.1:4318'
+  const collector = env.CLICK_TO_HANDLER_COLLECTOR || 'http://127.0.0.1:4318'
 
   return {
     base,
@@ -21,7 +21,7 @@ export default defineConfig(({ command, mode }) => {
       proxy: {
         [`${base}api`]: { target: api, rewrite: (url: string) => url.slice(base.length - 1) },
         // Only the OTLP endpoint: the collector's other APIs (session token, opening files) stay unreachable from this origin.
-        [`${base}codeatlas/v1/traces`]: { target: collector, rewrite: (url: string) => url.slice(`${base}codeatlas`.length) },
+        [`${base}click-to-handler/v1/traces`]: { target: collector, rewrite: (url: string) => url.slice(`${base}click-to-handler`.length) },
       },
     },
     test: { environment: 'jsdom' },

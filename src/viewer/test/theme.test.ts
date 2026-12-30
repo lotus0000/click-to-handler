@@ -8,7 +8,7 @@ describe('theme', () => {
     saveMode('dark')
     expect(readMode()).toBe('dark')
     saveMode('system')
-    expect(localStorage.getItem('codeatlas.theme')).toBeNull()
+    expect(localStorage.getItem('click_to_handler.theme')).toBeNull()
   })
 
   it('works when storage is unavailable', () => {
@@ -29,6 +29,6 @@ describe('theme', () => {
     act(() => result.current.cycle()) // dark
     expect(result.current.mode).toBe('dark')
     expect(document.documentElement.classList.contains('dark')).toBe(true)
-    expect(localStorage.getItem('codeatlas.theme')).toBe('dark')
+    expect(localStorage.getItem('click_to_handler.theme')).toBe('dark')
   })
 })

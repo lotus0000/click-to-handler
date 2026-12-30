@@ -1,4 +1,4 @@
-// The collector's JSON (src/CodeAtlas.Collector/Analysis/TraceViews.cs, Store/SpanRecord.cs, Source/PdbSourceMap.cs).
+// The collector's JSON (src/ClickToHandler.Collector/Analysis/TraceViews.cs, Store/SpanRecord.cs, Source/PdbSourceMap.cs).
 // Nanosecond times are strings: they exceed JavaScript's exact integer range.
 
 export type Attributes = Record<string, unknown>

@@ -1,0 +1,17 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/ControllerSample/ControllerSample.csproj" />
+    <Project Path="samples/MinimalApiSample/MinimalApiSample.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/ClickToHandler.AspNetCore/ClickToHandler.AspNetCore.csproj" />
+    <Project Path="src/ClickToHandler.Collector/ClickToHandler.Collector.csproj" />
+    <Project Path="src/ClickToHandler.Otlp/ClickToHandler.Otlp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ClickToHandler.AspNetCore.Tests/ClickToHandler.AspNetCore.Tests.csproj" />
+    <Project Path="tests/ClickToHandler.Collector.Tests/ClickToHandler.Collector.Tests.csproj" />
+    <Project Path="tests/ClickToHandler.Otlp.Tests/ClickToHandler.Otlp.Tests.csproj" />
+    <Project Path="tests/Samples.Tests/Samples.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -12,7 +12,7 @@
     "noEmit": true,
     "isolatedModules": true,
     "types": ["vite/client", "node"],
-    // @codeatlas/web is linked from src/web, which has its own axios (dev dependency). One axios for the whole
+    // click-to-handler is linked from src/web, which has its own axios (dev dependency). One axios for the whole
     // program, so the package's Axios augmentation applies to the axios this app uses. Not needed with the packed .tgz.
     "paths": { "axios": ["./node_modules/axios"] }
   },

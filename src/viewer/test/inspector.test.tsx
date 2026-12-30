@@ -23,7 +23,7 @@ describe('inspector', () => {
     expect(within(panel).getByText('52.0 ms')).toBeInTheDocument()
     expect(within(panel).getByText(handler.span.traceId)).toBeInTheDocument()
     expect(within(panel).getByText(`${handler.span.service} · ${handler.span.scope}`)).toBeInTheDocument()
-    expect(within(panel).getByText('codeatlas.code.function')).toBeInTheDocument()
+    expect(within(panel).getByText('click_to_handler.code.function')).toBeInTheDocument()
   })
 
   it('a database span says why there is no source and links to the method it ran in', async () => {

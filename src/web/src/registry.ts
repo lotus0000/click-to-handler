@@ -9,7 +9,7 @@ export type AxiosLikeConfig = {
   baseURL?: string
   method?: string
   headers?: unknown
-  codeatlas?: InteractionHandle
+  clickToHandler?: InteractionHandle
   [key: string]: unknown
 }
 
@@ -21,7 +21,7 @@ export interface Runtime {
   afterAxiosResponse(config: AxiosLikeConfig | undefined, status: number, error?: unknown): void
 }
 
-const slot = Symbol.for('codeatlas.web.runtime')
+const slot = Symbol.for('click_to_handler.web.runtime')
 type Slot = { [slot]?: Runtime }
 
 export function currentRuntime(): Runtime | undefined {

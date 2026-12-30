@@ -1,1 +1,1 @@
-void import('@codeatlas/web/runtime').then(m => m.initCodeAtlas({ collectorUrl: 'http://127.0.0.1:4318/v1/traces', serviceName: 'control' }))
+void import('click-to-handler/runtime').then(m => m.initClickToHandler({ collectorUrl: 'http://127.0.0.1:4318/v1/traces', serviceName: 'control' }))

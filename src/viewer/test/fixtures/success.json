@@ -10,7 +10,7 @@
     "statusCode": 201,
     "hasError": false,
     "spanCount": 8,
-    "sampling": "codeatlas"
+    "sampling": "click-to-handler"
   },
   "roots": [
     {
@@ -21,14 +21,14 @@
         "name": "interaction: Create order",
         "kind": "internal",
         "service": "sample-web",
-        "scope": "codeatlas-web",
+        "scope": "click-to-handler-web",
         "startUnixNano": "1700000000000000000",
         "endUnixNano": "1700000000062000000",
         "status": "unset",
         "statusMessage": null,
         "attributes": {
-          "codeatlas.interaction.name": "Create order",
-          "codeatlas.correlation": "explicit"
+          "click_to_handler.interaction.name": "Create order",
+          "click_to_handler.correlation": "explicit"
         },
         "events": [],
         "resource": {
@@ -55,7 +55,7 @@
             "name": "POST /api/orders",
             "kind": "client",
             "service": "sample-web",
-            "scope": "codeatlas-web",
+            "scope": "click-to-handler-web",
             "startUnixNano": "1700000000001000000",
             "endUnixNano": "1700000000060000000",
             "status": "unset",
@@ -64,7 +64,7 @@
               "http.request.method": "POST",
               "url.path": "/api/orders",
               "http.response.status_code": 201,
-              "codeatlas.correlation": "explicit"
+              "click_to_handler.correlation": "explicit"
             },
             "events": [],
             "resource": {
@@ -105,7 +105,7 @@
                 "events": [],
                 "resource": {
                   "service.name": "MinimalApiSample",
-                  "codeatlas.sampling": "codeatlas"
+                  "click_to_handler.sampling": "click-to-handler"
                 },
                 "durationMs": 56
               },
@@ -128,23 +128,23 @@
                     "name": "endpoint POST /api/orders",
                     "kind": "internal",
                     "service": "MinimalApiSample",
-                    "scope": "CodeAtlas.Components",
+                    "scope": "ClickToHandler.Components",
                     "startUnixNano": "1700000000003000000",
                     "endUnixNano": "1700000000057000000",
                     "status": "unset",
                     "statusMessage": null,
                     "attributes": {
-                      "codeatlas.component": "endpoint",
-                      "codeatlas.code.function": "Fixture.Orders.LoadAsync",
-                      "codeatlas.code.mvid": "0f0f0f0f-0000-4000-8000-000000000001",
-                      "codeatlas.code.token": 100663299,
-                      "codeatlas.code.assembly_path": "/repo/app/Fixture.dll",
-                      "codeatlas.code.evidence": "routing"
+                      "click_to_handler.component": "endpoint",
+                      "click_to_handler.code.function": "Fixture.Orders.LoadAsync",
+                      "click_to_handler.code.mvid": "0f0f0f0f-0000-4000-8000-000000000001",
+                      "click_to_handler.code.token": 100663299,
+                      "click_to_handler.code.assembly_path": "/repo/app/Fixture.dll",
+                      "click_to_handler.code.evidence": "routing"
                     },
                     "events": [],
                     "resource": {
                       "service.name": "MinimalApiSample",
-                      "codeatlas.sampling": "codeatlas"
+                      "click_to_handler.sampling": "click-to-handler"
                     },
                     "durationMs": 54
                   },
@@ -173,23 +173,23 @@
                         "name": "handler Orders.LoadAsync",
                         "kind": "internal",
                         "service": "MinimalApiSample",
-                        "scope": "CodeAtlas.Components",
+                        "scope": "ClickToHandler.Components",
                         "startUnixNano": "1700000000004000000",
                         "endUnixNano": "1700000000056000000",
                         "status": "unset",
                         "statusMessage": null,
                         "attributes": {
-                          "codeatlas.component": "handler",
-                          "codeatlas.code.function": "Fixture.Orders.LoadAsync",
-                          "codeatlas.code.mvid": "0f0f0f0f-0000-4000-8000-000000000001",
-                          "codeatlas.code.token": 100663299,
-                          "codeatlas.code.assembly_path": "/repo/app/Fixture.dll",
-                          "codeatlas.code.evidence": "executed"
+                          "click_to_handler.component": "handler",
+                          "click_to_handler.code.function": "Fixture.Orders.LoadAsync",
+                          "click_to_handler.code.mvid": "0f0f0f0f-0000-4000-8000-000000000001",
+                          "click_to_handler.code.token": 100663299,
+                          "click_to_handler.code.assembly_path": "/repo/app/Fixture.dll",
+                          "click_to_handler.code.evidence": "executed"
                         },
                         "events": [],
                         "resource": {
                           "service.name": "MinimalApiSample",
-                          "codeatlas.sampling": "codeatlas"
+                          "click_to_handler.sampling": "click-to-handler"
                         },
                         "durationMs": 52
                       },
@@ -231,7 +231,7 @@
                             "events": [],
                             "resource": {
                               "service.name": "MinimalApiSample",
-                              "codeatlas.sampling": "codeatlas"
+                              "click_to_handler.sampling": "click-to-handler"
                             },
                             "durationMs": 10
                           },
@@ -263,7 +263,7 @@
                             "events": [],
                             "resource": {
                               "service.name": "MinimalApiSample",
-                              "codeatlas.sampling": "codeatlas"
+                              "click_to_handler.sampling": "click-to-handler"
                             },
                             "durationMs": 24
                           },
@@ -295,7 +295,7 @@
                             "events": [],
                             "resource": {
                               "service.name": "MinimalApiSample",
-                              "codeatlas.sampling": "codeatlas"
+                              "click_to_handler.sampling": "click-to-handler"
                             },
                             "durationMs": 14
                           },

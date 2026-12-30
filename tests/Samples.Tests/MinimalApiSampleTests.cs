@@ -11,7 +11,7 @@ public sealed class MinimalApiSampleTests(PostgresFixture postgres) : IClassFixt
     private WebApplicationFactory<OrderService> Start() => new WebApplicationFactory<OrderService>().WithWebHostBuilder(b => b
         .UseEnvironment("Development")
         .UseSetting("ConnectionStrings:Shop", postgres.ConnectionString)
-        .UseSetting("CodeAtlas:Enabled", "false"));
+        .UseSetting("ClickToHandler:Enabled", "false"));
 
     private async Task<long> OrderCount()
     {
@@ -34,9 +34,10 @@ public sealed class MinimalApiSampleTests(PostgresFixture postgres) : IClassFixt
     public async Task Creating_an_order_returns_201_and_stores_it()
     {
         await using var app = Start();
+        using var client = app.CreateClient();
         var before = await OrderCount();
 
-        var response = await app.CreateClient().PostAsJsonAsync("/api/orders", new { sku = "KB-01", quantity = 2 });
+        var response = await client.PostAsJsonAsync("/api/orders", new { sku = "KB-01", quantity = 2 });
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.True((await response.Content.ReadFromJsonAsync<Created>())!.Id > 0);
@@ -47,9 +48,10 @@ public sealed class MinimalApiSampleTests(PostgresFixture postgres) : IClassFixt
     public async Task Out_of_stock_fails_with_500_and_stores_nothing()
     {
         await using var app = Start();
+        using var client = app.CreateClient();
         var before = await OrderCount();
 
-        var response = await app.CreateClient().PostAsJsonAsync("/api/orders", new { sku = "MON-27", quantity = 1 });
+        var response = await client.PostAsJsonAsync("/api/orders", new { sku = "MON-27", quantity = 1 });
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         Assert.Contains("Out of stock: MON-27", await response.Content.ReadAsStringAsync());

@@ -10,7 +10,7 @@
     "statusCode": 200,
     "hasError": false,
     "spanCount": 7,
-    "sampling": "codeatlas"
+    "sampling": "click-to-handler"
   },
   "roots": [
     {
@@ -21,16 +21,16 @@
         "name": "interaction: Refresh",
         "kind": "internal",
         "service": "sample-web",
-        "scope": "codeatlas-web",
+        "scope": "click-to-handler-web",
         "startUnixNano": "1700000120000000000",
         "endUnixNano": "1700000120000000000",
         "status": "unset",
         "statusMessage": null,
         "attributes": {
-          "codeatlas.interaction.name": "Refresh",
-          "codeatlas.interaction.label_source": "text",
-          "codeatlas.interaction.event": "click",
-          "codeatlas.correlation": "heuristic"
+          "click_to_handler.interaction.name": "Refresh",
+          "click_to_handler.interaction.label_source": "text",
+          "click_to_handler.interaction.event": "click",
+          "click_to_handler.correlation": "heuristic"
         },
         "events": [],
         "resource": {
@@ -52,7 +52,7 @@
             "name": "GET /api/products",
             "kind": "client",
             "service": "sample-web",
-            "scope": "codeatlas-web",
+            "scope": "click-to-handler-web",
             "startUnixNano": "1700000120003000000",
             "endUnixNano": "1700000120030000000",
             "status": "unset",
@@ -61,7 +61,7 @@
               "http.request.method": "GET",
               "url.path": "/api/products",
               "http.response.status_code": 200,
-              "codeatlas.correlation": "heuristic"
+              "click_to_handler.correlation": "heuristic"
             },
             "events": [],
             "resource": {
@@ -102,7 +102,7 @@
                 "events": [],
                 "resource": {
                   "service.name": "MinimalApiSample",
-                  "codeatlas.sampling": "codeatlas"
+                  "click_to_handler.sampling": "click-to-handler"
                 },
                 "durationMs": 24
               },
@@ -125,23 +125,23 @@
                     "name": "endpoint GET /api/products",
                     "kind": "internal",
                     "service": "MinimalApiSample",
-                    "scope": "CodeAtlas.Components",
+                    "scope": "ClickToHandler.Components",
                     "startUnixNano": "1700000120005000000",
                     "endUnixNano": "1700000120027000000",
                     "status": "unset",
                     "statusMessage": null,
                     "attributes": {
-                      "codeatlas.component": "endpoint",
-                      "codeatlas.code.function": "Fixture.Orders.LoadAsync",
-                      "codeatlas.code.mvid": "0f0f0f0f-0000-4000-8000-000000000001",
-                      "codeatlas.code.token": 100663299,
-                      "codeatlas.code.assembly_path": "/repo/app/Fixture.dll",
-                      "codeatlas.code.evidence": "routing"
+                      "click_to_handler.component": "endpoint",
+                      "click_to_handler.code.function": "Fixture.Orders.LoadAsync",
+                      "click_to_handler.code.mvid": "0f0f0f0f-0000-4000-8000-000000000001",
+                      "click_to_handler.code.token": 100663299,
+                      "click_to_handler.code.assembly_path": "/repo/app/Fixture.dll",
+                      "click_to_handler.code.evidence": "routing"
                     },
                     "events": [],
                     "resource": {
                       "service.name": "MinimalApiSample",
-                      "codeatlas.sampling": "codeatlas"
+                      "click_to_handler.sampling": "click-to-handler"
                     },
                     "durationMs": 22
                   },
@@ -162,7 +162,7 @@
                     },
                     {
                       "kind": "handler-not-recorded",
-                      "message": "The handler's execution was not recorded: there is no handler or action span. A filter such as validation may have ended the request first, or WithCodeAtlasHandlerSpan is not enabled for this endpoint."
+                      "message": "The handler's execution was not recorded: there is no handler or action span. A filter such as validation may have ended the request first, or WithClickToHandlerSpan is not enabled for this endpoint."
                     }
                   ],
                   "children": [
@@ -187,7 +187,7 @@
                         "events": [],
                         "resource": {
                           "service.name": "MinimalApiSample",
-                          "codeatlas.sampling": "codeatlas"
+                          "click_to_handler.sampling": "click-to-handler"
                         },
                         "durationMs": 14
                       },
@@ -212,7 +212,7 @@
             "name": "GET /api/stats",
             "kind": "client",
             "service": "sample-web",
-            "scope": "codeatlas-web",
+            "scope": "click-to-handler-web",
             "startUnixNano": "1700000120004000000",
             "endUnixNano": "1700000120012000000",
             "status": "unset",
@@ -221,7 +221,7 @@
               "http.request.method": "GET",
               "url.path": "/api/stats",
               "http.response.status_code": 200,
-              "codeatlas.correlation": "heuristic"
+              "click_to_handler.correlation": "heuristic"
             },
             "events": [],
             "resource": {
@@ -264,7 +264,7 @@
         "events": [],
         "resource": {
           "service.name": "MinimalApiSample",
-          "codeatlas.sampling": "codeatlas"
+          "click_to_handler.sampling": "click-to-handler"
         },
         "durationMs": 3
       },
@@ -344,7 +344,7 @@
     },
     {
       "kind": "visibility",
-      "text": "endpoint GET /api/products: The handler's execution was not recorded: there is no handler or action span. A filter such as validation may have ended the request first, or WithCodeAtlasHandlerSpan is not enabled for this endpoint.",
+      "text": "endpoint GET /api/products: The handler's execution was not recorded: there is no handler or action span. A filter such as validation may have ended the request first, or WithClickToHandlerSpan is not enabled for this endpoint.",
       "spanIds": [
         "0000000000000304"
       ]

@@ -36,7 +36,7 @@ describe('Axios', () => {
     const [interaction] = named(current.spans(), 'interaction: Axios order')
     const [client] = named(current.spans(), 'POST /api/orders')
     expect(parentId(client)).toBe(interaction.spanContext().spanId)
-    expect(client.attributes['codeatlas.correlation']).toBe('explicit')
+    expect(client.attributes['click_to_handler.correlation']).toBe('explicit')
     expect(client.attributes['http.response.status_code']).toBe(201)
     expect(seen[0].headers.get('traceparent')).toBe(`00-${client.spanContext().traceId}-${client.spanContext().spanId}-01`)
   })
@@ -104,9 +104,9 @@ describe('Axios', () => {
 
     const [interaction] = named(current.spans(), 'interaction: Refresh')
     const [client] = named(current.spans(), 'GET /api/orders')
-    expect(interaction.attributes['codeatlas.correlation']).toBe('heuristic')
+    expect(interaction.attributes['click_to_handler.correlation']).toBe('heuristic')
     expect(parentId(client)).toBe(interaction.spanContext().spanId)
-    expect(client.attributes['codeatlas.correlation']).toBe('heuristic')
+    expect(client.attributes['click_to_handler.correlation']).toBe('heuristic')
     expect(seen[0].headers.get('traceparent')).toContain(interaction.spanContext().traceId)
     document.body.innerHTML = ''
   })

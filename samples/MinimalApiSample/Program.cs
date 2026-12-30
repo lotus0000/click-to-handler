@@ -1,5 +1,5 @@
-#if CODEATLAS
-using CodeAtlas.AspNetCore;
+#if CLICK_TO_HANDLER
+using ClickToHandler.AspNetCore;
 #endif
 using MinimalApiSample.Data;
 using MinimalApiSample.Orders;
@@ -9,8 +9,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(
     builder.Configuration.GetConnectionString("Shop") ?? throw new InvalidOperationException("ConnectionStrings:Shop is not set.")));
 builder.Services.AddScoped<OrderService>();
-#if CODEATLAS
-builder.AddCodeAtlas();
+#if CLICK_TO_HANDLER
+builder.AddClickToHandler();
 #endif
 
 var app = builder.Build();

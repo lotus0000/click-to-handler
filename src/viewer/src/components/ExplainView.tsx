@@ -1,9 +1,10 @@
+import { useMemo } from 'react'
 import type { TraceView } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { shortId } from '@/model/time'
-import { findNode } from '@/model/tree'
+import { indexTree } from '@/model/tree'
 
 // The order of spec §8: entry point → executed code → database and HTTP → slowest → exceptions → visibility gaps.
 const sections = [
@@ -15,6 +16,8 @@ const sections = [
   { title: 'Errors', kinds: ['exception'] },
   { title: 'Visibility', kinds: ['visibility', 'sampling'] },
 ]
+
+const knownKinds = new Set(sections.flatMap(s => s.kinds))
 
 const tags: Record<string, { label: string; className?: string }> = {
   entry: { label: 'entry' },
@@ -30,10 +33,29 @@ const tags: Record<string, { label: string; className?: string }> = {
 }
 
 export function ExplainView({ view, onSelectSpan }: { view: TraceView; onSelectSpan: (spanId: string) => void }) {
-  const known = new Set(sections.flatMap(s => s.kinds))
-  const groups = [...sections, { title: 'Other', kinds: view.explanation.map(l => l.kind).filter(k => !known.has(k)) }]
-    .map(section => ({ title: section.title, lines: view.explanation.filter(l => section.kinds.includes(l.kind)) }))
-    .filter(group => group.lines.length > 0)
+  const byId = useMemo(() => indexTree(view.roots).byId, [view])
+  const groups = useMemo(() => {
+    const byKind = new Map<string, TraceView['explanation']>()
+    const other: TraceView['explanation'] = []
+    for (const line of view.explanation) {
+      if (knownKinds.has(line.kind)) {
+        const list = byKind.get(line.kind)
+        if (list) list.push(line)
+        else byKind.set(line.kind, [line])
+      } else {
+        other.push(line)
+      }
+    }
+    const out: Array<{ title: string; lines: TraceView['explanation'] }> = []
+    for (const section of sections) {
+      const lines = section.kinds.length === 1
+        ? (byKind.get(section.kinds[0]) ?? [])
+        : view.explanation.filter(l => section.kinds.includes(l.kind))
+      if (lines.length > 0) out.push({ title: section.title, lines })
+    }
+    if (other.length > 0) out.push({ title: 'Other', lines: other })
+    return out
+  }, [view])
 
   return (
     <ScrollArea className="min-h-0 flex-1">
@@ -61,7 +83,7 @@ export function ExplainView({ view, onSelectSpan }: { view: TraceView; onSelectS
                             onClick={() => onSelectSpan(id)}
                             className="rounded border px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
                           >
-                            {findNode(view.roots, id)?.span.name ?? shortId(id)}
+                            {byId.get(id)?.span.name ?? shortId(id)}
                           </button>
                         ))}
                       </div>

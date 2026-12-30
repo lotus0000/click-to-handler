@@ -1,3 +1,5 @@
+> These plans were written when the project was called CodeAtlas Live.
+
 # CodeAtlas Live — implementation plans
 
 Spec: `../specs/2026-10-10-codeatlas-live-mvp-design.md`. The MVP is split into five plans; each one ends with

@@ -9,7 +9,7 @@ import { BasicTracerProvider, InMemorySpanExporter, SimpleSpanProcessor } from '
 import { describe, expect, it } from 'vitest'
 
 // The collector's tests read this hand-written fixture; it must keep the shape the real serializer produces.
-const fixturePath = fileURLToPath(new URL('../../../tests/CodeAtlas.Collector.Tests/Fixtures/otlp/js-export.json', import.meta.url))
+const fixturePath = fileURLToPath(new URL('../../../tests/ClickToHandler.Collector.Tests/Fixtures/otlp/js-export.json', import.meta.url))
 
 type Json = Record<string, unknown>
 const shape = (value: unknown): string => Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value
@@ -21,11 +21,11 @@ describe('OTLP/JSON fixture', () => {
       resource: resourceFromAttributes({ 'service.name': 'sample-web' }),
       spanProcessors: [new SimpleSpanProcessor(exporter)],
     })
-    const tracer = provider.getTracer('codeatlas-web')
-    const interaction = tracer.startSpan('interaction: Create order', { attributes: { 'codeatlas.interaction.name': 'Create order', 'codeatlas.correlation': 'explicit' } }, ROOT_CONTEXT)
+    const tracer = provider.getTracer('click-to-handler-web')
+    const interaction = tracer.startSpan('interaction: Create order', { attributes: { 'click_to_handler.interaction.name': 'Create order', 'click_to_handler.correlation': 'explicit' } }, ROOT_CONTEXT)
     const client = tracer.startSpan('POST /api/orders', {
       kind: SpanKind.CLIENT,
-      attributes: { 'http.request.method': 'POST', 'url.path': '/api/orders', 'http.response.status_code': 201, 'codeatlas.correlation': 'explicit' },
+      attributes: { 'http.request.method': 'POST', 'url.path': '/api/orders', 'http.response.status_code': 201, 'click_to_handler.correlation': 'explicit' },
     }, trace.setSpan(ROOT_CONTEXT, interaction))
     client.end()
     interaction.end()

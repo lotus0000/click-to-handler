@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>ClickToHandler.AspNetCore</PackageId>
+    <Version>0.2.0</Version>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Development-only click-to-handler integration for ASP.NET Core. Reference it in Debug builds only.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="OpenTelemetry" Version="1.19.1" />
+    <ProjectReference Include="../ClickToHandler.Otlp/ClickToHandler.Otlp.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ClickToHandler.AspNetCore.Tests" />
+    <InternalsVisibleTo Include="ClickToHandler.Benchmarks" />
+  </ItemGroup>
+</Project>

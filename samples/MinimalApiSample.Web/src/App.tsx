@@ -1,4 +1,4 @@
-import { trackInteraction } from '@codeatlas/web'
+import { trackInteraction } from 'click-to-handler'
 import { useCallback, useEffect, useState } from 'react'
 import { api, apiPath, type Product } from './api'
 
@@ -6,7 +6,7 @@ export function App() {
   const [products, setProducts] = useState<Product[]>([])
   const [status, setStatus] = useState('')
 
-  // Plain fetch: when it follows a click, CodeAtlas links it to that click by timing ("heuristic").
+  // Plain fetch: when it follows a click, click-to-handler links it to that click by timing ("heuristic").
   const refresh = useCallback(async () => {
     const response = await fetch(apiPath('products'))
     if (response.ok) setProducts(await response.json())
@@ -41,7 +41,7 @@ export function App() {
   return (
     <main>
       <h1>Shop</h1>
-      <p className="hint">A sample app for CodeAtlas Live. Click a button, then look at the viewer.</p>
+      <p className="hint">A sample app for click-to-handler. Click a button, then look at the viewer.</p>
       <div className="actions">
         <button type="button" onClick={() => void createOrder('Create order', 'KB-01')}>Create Order</button>
         <button type="button" onClick={() => void createOrder('Create order (out of stock)', 'MON-27')}>Create Order (out of stock)</button>

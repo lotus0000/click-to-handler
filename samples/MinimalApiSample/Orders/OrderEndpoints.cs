@@ -1,5 +1,5 @@
-#if CODEATLAS
-using CodeAtlas.AspNetCore;
+#if CLICK_TO_HANDLER
+using ClickToHandler.AspNetCore;
 #endif
 
 namespace MinimalApiSample.Orders;
@@ -13,10 +13,10 @@ public static class OrderEndpoints
         Traced(api.MapPost("/orders", CreateOrder));
     }
 
-    // In Debug, CodeAtlas records a span around the handler itself (docs/integration.md, "handler spans").
+    // In Debug, click-to-handler records a span around the handler itself (docs/integration.md, "handler spans").
     private static RouteHandlerBuilder Traced(RouteHandlerBuilder endpoint) =>
-#if CODEATLAS
-        endpoint.WithCodeAtlasHandlerSpan();
+#if CLICK_TO_HANDLER
+        endpoint.WithClickToHandlerSpan();
 #else
         endpoint;
 #endif

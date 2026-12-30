@@ -1,12 +1,12 @@
-#if CODEATLAS
-using CodeAtlas.AspNetCore;
+#if CLICK_TO_HANDLER
+using ClickToHandler.AspNetCore;
 #endif
 using OpenTelemetry.Metrics;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddOpenTelemetry().WithMetrics(m => m.AddMeter("Fixture").AddOtlpExporter());
-#if CODEATLAS
-builder.AddCodeAtlas();
+#if CLICK_TO_HANDLER
+builder.AddClickToHandler();
 #endif
 
 var app = builder.Build();
