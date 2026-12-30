@@ -103,7 +103,7 @@ This needs the .NET 10 SDK, Node 22.12 or newer, and Docker for the shop's Postg
 | The handler alone, without binding and filters | controllers: automatic. Minimal APIs: `.WithClickToHandlerSpan()` | [one call inside `#if`](docs/integration.md#optional-handler-spans-for-minimal-apis) |
 | Database calls | PostgreSQL through Npgsql, also below EF Core and Dapper | none |
 | Calls to other services | `HttpClient` | none |
-| The exception, on the step that failed | ASP.NET Core and the steps above | none |
+| The exception, and your file at the line that threw it | the stack trace of .NET | none |
 
 **Nothing is guessed.** The viewer shows only what was recorded, and says so where something is missing. One link rests on timing: a request that starts within a second after a click is joined to that click and marked "linked by timing". Use [`trackInteraction`](docs/integration.md) where you need certainty.
 

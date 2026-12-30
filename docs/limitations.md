@@ -8,14 +8,18 @@ What click-to-handler leaves out by design, and the known small problems you mig
 - **Minimal APIs need one call for a handler-only span.** Add `.WithClickToHandlerSpan()` to an endpoint or group if you want a span inside binding and filters; otherwise the endpoint span still links to your handler's source as routing metadata.
 - **PostgreSQL (`Npgsql`) only.** Other database providers (SQL Server, SQLite, MySQL) are not recorded; check their own logging or profiler instead.
 - **.NET 10 and newer only.** Apps targeting .NET 9 and earlier cannot reference `ClickToHandler.AspNetCore`; upgrade the target framework to `net10.0` or newer.
-- **In an app with its own OpenTelemetry tracing, only the requests that its sampler records are shown.** Outgoing HTTP calls are shown only if the app traces them, and the opening of a database connection only if it traces Npgsql; enable `AlwaysOnSampler` in Development to see every request.
-- **Two rare side effects on your own tracing, only if it does not trace Npgsql.** A log line that Npgsql writes during a query, and an activity that your code starts inside an Npgsql callback during a query, carry the id of a step your own tool does not know; add Npgsql to your tracing and neither happens. What your app traces is read once, at start-up.
-- **Other tracing tools are not noticed.** For tools that register no OpenTelemetry `TracerProvider` in DI (such as classic Application Insights or a raw `ActivityListener`), click-to-handler records every request, so they may see activities that would not have been created otherwise; set `ClickToHandler:Enabled` to `false` when you need them isolated.
+- **If your app's own tracing includes ASP.NET Core requests, only the requests that its sampler records are shown.** Enable `AlwaysOnSampler` in Development to see every request.
+- **In an app with its own tracing, outgoing HTTP calls are shown only if the app traces them.** The same goes for opening a database connection and for database calls outside a request, which are shown only if the app traces Npgsql.
+- **Two rare side effects on your own tracing, only if it does not trace Npgsql.** A log line that Npgsql writes during a query, and an activity that your code starts inside an Npgsql callback during a query, carry the id of a step your own tool does not know; add Npgsql to your tracing and neither happens.
+- **What your app traces is read once, at start-up.** Tracing or an `ActivityListener` that is added later is not noticed.
 - **Exception messages, stack traces, and custom app tags are recorded locally.** SQL text, parameters, connection strings, URL query strings, headers, bodies, client addresses, and `enduser.*` tags are never sent, but exceptions and custom tags you add yourself are; keep click-to-handler in Debug and Development only.
 - **Developer exception page catches unhandled exceptions in Development.** The server span gets status 500 without an unhandled flag; open the endpoint, action, or handler span to read the recorded exception.
 - **Timing links can attach unrelated requests.** Without `trackInteraction`, any `fetch` or `XMLHttpRequest` (including plain Axios) started within 1 second of a click is joined to that click and marked "linked by timing"; use `trackInteraction` where you need certainty.
 - **Interaction labels come from markup, never typed input.** Button or link text is used by default; pass `textLabels: false` to fall back to tag names, or set `data-click-to-handler`.
-- **Background and start-up work has no click.** Operations outside an HTTP request appear as separate traces under "No interaction"; filter the activity list by interaction or route.
+- **An API on another origin appears as its own entry** until you name its address in [`propagateTo`](integration.md#an-api-on-another-origin). Requests to servers on other computers are not recorded.
+- **Background and start-up work has no click.** Operations outside an HTTP request appear as separate traces under "No interaction"; filter the activity list by interaction or route. Work that outlives its request keeps the record of that request in memory until it ends.
+- **SignalR hub methods have no step.** ASP.NET Core starts a new trace for each call of one, so the database and HTTP calls in it appear as separate entries under "No interaction".
+- **A handler step ends when the handler returns.** For an `IAsyncEnumerable` or server-sent events that is before the rows are read; the database calls for them appear below the endpoint.
 - **Apps that wrap `window.fetch` get a hidden `<iframe>` in development.** The browser runtime uses it to obtain a native `fetch` for OTLP exports so your app's wrapper is bypassed; ignore the hidden element (it is excluded from production builds).
 
 ## Known small problems
@@ -24,6 +28,8 @@ What click-to-handler leaves out by design, and the known small problems you mig
 
 - **`OpenTelemetry >= 1.15.3` is required in Debug.** It is the oldest version without a known vulnerability. Apps on an older version get the newer one in Debug only, and apps that pin an older version directly hit build error `NU1605`; update OpenTelemetry to 1.15.3 or newer.
 - **Apps with all logging providers disabled and no tracing start sending `traceparent` on `HttpClient`.** Keeping any logging provider enabled avoids the change, or set `ClickToHandler:Enabled` to `false` when testing without trace headers.
+- **An error page that is run again with status 400 is skipped if it has `.WithClickToHandlerSpan()`.** ASP.NET Core cannot tell it from a failed binding. Leave the call off that endpoint; pages for every other status work.
+- **Several apps in one process, as in some integration tests, all record each other's database and outgoing HTTP calls.** Requests are recorded only by the app that answers them; set `ClickToHandler:Enabled` to `false` in tests.
 - **In manual browser setup (without the Vite plugin), calling `shutdown()` on an older handle after re-initialization stops the newer runtime.** Use the Vite plugin, or reload the page if HMR re-initializes the runtime.
 
 ### Clicking around
@@ -47,6 +53,7 @@ What click-to-handler leaves out by design, and the known small problems you mig
 - **On macOS case-insensitive APFS volumes, source-root matching is still case-sensitive.** A casing mismatch between the PDB path and `--source-root` is rejected as outside the roots; pass `--source-root` with the exact on-disk folder casing.
 - **Deterministic builds with `PathMap` (such as `/_/…`) are refused as "outside the configured source roots".** Turn off `Deterministic` or `PathMap` in Debug builds so PDBs keep local file paths.
 - **On Windows, `.cmd` and `.bat` editor launchers (such as `code.cmd`) are refused when a source path contains `& | < > ^ % " !` or a newline.** Pass an `.exe` launcher with `--editor-command` (for example `Code.exe` or `rider64.exe`), or use "Copy path:line".
+- **A file from a class library without a PDB file beside its DLL (for example with an embedded PDB) is checked by its date only.** If you edited it and did not rebuild before the exception, the marked line can be wrong; rebuild and repeat the request.
 - **The blue executable-line dots in the source gutter have no hover tooltip.** Monaco's hover module is not bundled to keep the viewer small; each dot marks a line with PDB sequence points.
 
 ### Running the sample

@@ -101,7 +101,7 @@ node scripts/demo.mjs
 | 單獨的 handler（不含 binding 與 filter） | controller 自動提供；Minimal API 加 `.WithClickToHandlerSpan()` | [`#if` 裡的一行](docs/integration.md#optional-handler-spans-for-minimal-apis) |
 | 資料庫查詢 | 透過 Npgsql 執行的 PostgreSQL（含 EF Core 與 Dapper 底層） | 不需要 |
 | 呼叫其他服務 | `HttpClient` | 不需要 |
-| 發生例外的那個步驟 | ASP.NET Core 與上述各步驟 | 不需要 |
+| 例外訊息，並直接打開到丟出例外的那一行 | .NET 的 stack trace | 不需要 |
 
 **不靠猜測。** viewer 只顯示實際錄到的資料，缺少的部分會直接標出來。唯一靠時間推論的連結是：點擊後一秒內發出的請求會歸到那次點擊下，並標記為「linked by timing」。需要精確對應時，改用 [`trackInteraction`](docs/integration.md)。
 

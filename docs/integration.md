@@ -93,6 +93,9 @@ group.MapPost("/", Create).WithValidation<ProductRequest>()
     .RequirePermission(ProductPermissions.Create);
 ```
 
+This does not change what your endpoints answer, with one exception for error pages in
+[Known limitations](limitations.md).
+
 ### What you get
 
 | Span | Code change | Evidence |
@@ -131,10 +134,15 @@ Warnings are logged once at start-up under the `click-to-handler` prefix.
 
 There is nothing to set up. You see the same steps as in any other app, and your own tracing stays as it is: its sampling,
 exporters, processors and callbacks are not touched, your app sends the same `traceparent`, and the steps of
-click-to-handler never appear in it. This includes every app made from an Aspire template.
+click-to-handler never appear in it. This includes every app made from an Aspire template, a provider that you build by
+hand, and an app that registers its own `ActivitySource`.
 
-- **Only requests that your sampler records are shown.** A line at start-up and **Explain -> Visibility** in the viewer say
-  so. To see every request, sample everything in Development, for example with `AlwaysOnSampler`.
+- **If your tracing includes ASP.NET Core requests, your sampler decides which ones you see.** A line at start-up and
+  **Explain -> Visibility** in the viewer say so. To see every request, sample everything in Development, for example with
+  `AlwaysOnSampler`.
+- **If your tracing leaves them out, you see all of them.** click-to-handler then records them for itself. It needs the log
+  category `Microsoft.AspNetCore.Hosting.Diagnostics` for that; if that is switched off, a warning at start-up tells you
+  what to add.
 - **Database calls are shown even if you do not trace Npgsql.** click-to-handler then records them for itself, except the
   opening of a connection. If you do trace Npgsql, your sampler decides about these calls too.
 - **Calls to other services are shown if your app traces them**, with `AddHttpClientInstrumentation()`. The Aspire templates
