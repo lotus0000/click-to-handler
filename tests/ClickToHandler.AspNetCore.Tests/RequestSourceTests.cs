@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using ClickToHandler.AspNetCore.Tests.Support;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
@@ -38,11 +39,30 @@ public class RequestSourceTests
         if (kind is not App.ProviderWithoutAspNetCore) t.AddSource("System.Net.Http");
     }
 
+    /// <summary>The client has its answer before the request's activity stops. ASP.NET Core clears the accessor after that.</summary>
+    private sealed class RequestEnd : IHttpContextAccessor
+    {
+        private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private HttpContext? _context;
+
+        public Task Ended => _ended.Task;
+        public HttpContext? HttpContext
+        {
+            get => _context;
+            set
+            {
+                _context = value;
+                if (value is null) _ended.TrySetResult();
+            }
+        }
+    }
+
     private static async Task<Observation> RunAsync(App kind, bool withClickToHandler, string? traceParent, bool hostingLogs = true)
     {
         var exported = new List<Activity>();
         var inHandler = new ConcurrentQueue<string>();
         var logs = new AlwaysOnLoggerProvider();
+        var request = new RequestEnd();
         using var stub = new StubServer();
         using var own = new ActivitySource("My.App");
         var handBuilt = kind is App.HandBuiltProviderDropsAll or App.HandBuiltProviderRecordsAll;
@@ -68,15 +88,17 @@ public class RequestSourceTests
                 b.Logging.AddProvider(logs);
                 if (!hostingLogs) b.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.None);
                 b.Services.AddHttpClient();
+                b.Services.AddSingleton<IHttpContextAccessor>(request);
                 if (kind is App.OwnActivitySource or App.OwnActivitySourceAndTracing) b.Services.AddSingleton(own);
                 if (!handBuilt && kind != App.OwnActivitySource) b.Services.AddOpenTelemetry().WithTracing(t => Trace(t, kind, exported));
             },
             addClickToHandler: withClickToHandler);
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, "/");
-        if (traceParent is not null) request.Headers.Add("traceparent", traceParent);
-        (await app.Client.SendAsync(request)).Dispose();
-        await Task.Delay(200);
+        using var message = new HttpRequestMessage(HttpMethod.Get, "/");
+        if (traceParent is not null) message.Headers.Add("traceparent", traceParent);
+        (await app.Client.SendAsync(message)).Dispose();
+        await request.Ended.WaitAsync(TimeSpan.FromSeconds(10));
+        await app.App.StopAsync(); // sends what is left
 
         var spans = app.Sink.Spans;
         string Parent(RecordedSpan s) => spans.FirstOrDefault(p => p.SpanId == s.ParentSpanId) is { } p ? Component(p) : s.ParentSpanId is "" or "1111111111111111" ? "caller" : "MISSING";
