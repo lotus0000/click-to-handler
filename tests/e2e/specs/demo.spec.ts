@@ -23,7 +23,7 @@ test('Create Order: click → tree → handler source → database span without 
   await shop.getByRole('button', { name: 'Create Order', exact: true }).click()
   await expect(shop.getByRole('status')).toHaveText('Order created (HTTP 201)')
 
-  await expect(trace(viewer).getByText('Create order', { exact: true })).toBeVisible()
+  await expect(trace(viewer).getByText('Create order', { exact: true }).first()).toBeVisible()
   await expect(trace(viewer).getByText('explicit')).toBeVisible()
   await expect(trace(viewer).getByText('201')).toBeVisible()
   for (const kind of ['interaction', 'browser-request', 'server', 'endpoint', 'handler'])
@@ -56,7 +56,7 @@ test('Out of stock: 500, the exception on the handler, and Explain names it', as
   await shop.getByRole('button', { name: 'Create Order (out of stock)' }).click()
   await expect(shop.getByRole('status')).toHaveText('Order failed (HTTP 500)')
 
-  await expect(trace(viewer).getByText('Create order (out of stock)', { exact: true })).toBeVisible()
+  await expect(trace(viewer).getByText('Create order (out of stock)', { exact: true }).first()).toBeVisible()
   await expect(trace(viewer).getByText('500')).toBeVisible()
   const handler = rowOf(viewer, 'handler')
   await expect(handler).toContainText('error')
@@ -86,7 +86,7 @@ test('a bare XMLHttpRequest after a click is linked by timing', async ({ context
   })
 
   await shop.getByRole('button', { name: 'Load products with XHR' }).click()
-  await expect(trace(viewer).getByText('Load products with XHR', { exact: true })).toBeVisible()
+  await expect(trace(viewer).getByText('Load products with XHR', { exact: true }).first()).toBeVisible()
   await expect(trace(viewer).getByText('heuristic').first()).toBeVisible()
   await expect(rows(viewer).filter({ hasText: 'browser-request' }).first()).toBeVisible()
   await expect(rows(viewer).filter({ hasText: 'GET /api/products' }).first()).toBeVisible()
@@ -96,12 +96,12 @@ test('Refresh products is linked by timing; Axios with ix.axiosConfig() is linke
   const { shop, viewer } = await openBoth(context)
 
   await shop.getByRole('button', { name: 'Refresh products' }).click()
-  await expect(trace(viewer).getByText('Refresh products', { exact: true })).toBeVisible()
+  await expect(trace(viewer).getByText('Refresh products', { exact: true }).first()).toBeVisible()
   await expect(trace(viewer).getByText('heuristic').first()).toBeVisible()
 
   await shop.getByRole('button', { name: 'Create Order (Axios)' }).click()
   await expect(shop.getByRole('status')).toHaveText('Order created with Axios (HTTP 201)')
-  await expect(trace(viewer).getByText('Create order (Axios)', { exact: true })).toBeVisible()
+  await expect(trace(viewer).getByText('Create order (Axios)', { exact: true }).first()).toBeVisible()
   await expect(trace(viewer).getByText('explicit')).toBeVisible()
   await expect(rows(viewer).filter({ hasText: 'handler' })).toHaveCount(1)
 })
@@ -110,7 +110,7 @@ test('Open in code-server hands the editor the declaration line, as one argument
   rmSync(recorderFile, { force: true })
   const { shop, viewer } = await openBoth(context)
   await shop.getByRole('button', { name: 'Create Order', exact: true }).click()
-  await expect(trace(viewer).getByText('Create order', { exact: true })).toBeVisible()
+  await expect(trace(viewer).getByText('Create order', { exact: true }).first()).toBeVisible()
   await rowOf(viewer, 'handler').click()
 
   await inspector(viewer).getByRole('button', { name: 'Open in code-server' }).click()
@@ -141,7 +141,7 @@ test('Monaco and source work with every outside request blocked', async ({ conte
   })
   const { shop, viewer } = await openBoth(context)
   await shop.getByRole('button', { name: 'Create Order', exact: true }).click()
-  await expect(trace(viewer).getByText('Create order', { exact: true })).toBeVisible()
+  await expect(trace(viewer).getByText('Create order', { exact: true }).first()).toBeVisible()
 
   await rowOf(viewer, 'handler').click()
 

@@ -125,6 +125,25 @@ export function findNode(roots: NodeView[], spanId: string): NodeView | undefine
   return found
 }
 
+/**
+ * Name shown in a tree row: drops a leading prefix that only repeats the kind tag already in front of it.
+ * The tooltip and inspector keep the recorded span name unchanged.
+ */
+export function treeSpanName(kind: string, name: string): string {
+  let stripped = name
+  if (kind === 'interaction' && name.startsWith('interaction: ')) {
+    stripped = name.slice('interaction: '.length)
+  } else if (kind === 'endpoint' && name.startsWith('endpoint ')) {
+    stripped = name.slice('endpoint '.length)
+    if (stripped.startsWith('HTTP: ')) stripped = stripped.slice('HTTP: '.length)
+  } else if (kind === 'handler' && name.startsWith('handler ')) {
+    stripped = name.slice('handler '.length)
+  } else if (kind === 'action' && name.startsWith('action ')) {
+    stripped = name.slice('action '.length)
+  }
+  return stripped.length > 0 ? stripped : name
+}
+
 /** The first executed method if there is one (what the developer usually wants), else the first server span, else the first root. */
 export function defaultSelection(roots: NodeView[]): string | undefined {
   let executed: string | undefined

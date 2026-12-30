@@ -69,6 +69,58 @@ describe('execution tree', () => {
     expect(screen.getAllByText('(slow)').length).toBeGreaterThan(0)
   })
 
+  it('strips repeated kind prefixes in tree rows while keeping the recorded name in the tooltip', () => {
+    const endpoint = success.roots[0].children[0].children[0].children[0]
+    const withHttpPrefix: TraceView = {
+      ...success,
+      roots: [{
+        ...success.roots[0],
+        children: [{
+          ...success.roots[0].children[0],
+          children: [{
+            ...success.roots[0].children[0].children[0],
+            children: [{
+              ...endpoint,
+              span: { ...endpoint.span, name: 'endpoint HTTP: POST /api/orders => CreateOrder' },
+              children: [
+                ...endpoint.children,
+                {
+                  ...endpoint.children[0],
+                  kind: 'action',
+                  span: { ...endpoint.children[0].span, spanId: 'act-1', name: 'action OrdersController.Create' },
+                  children: [],
+                },
+                {
+                  ...endpoint.children[0],
+                  kind: 'internal',
+                  span: { ...endpoint.children[0].span, spanId: 'int-1', name: 'handler stays when kind differs' },
+                  children: [],
+                },
+              ],
+            }],
+          }],
+        }],
+      }],
+    }
+
+    render(<ExecutionTree view={withHttpPrefix} selected={null} onSelect={() => {}} slowMs={200} />)
+
+    const interactionName = within(items()[0]).getByTitle('interaction: Create order')
+    expect(interactionName.textContent).toBe('Create order')
+
+    const endpointName = within(items()[3]).getByTitle('endpoint HTTP: POST /api/orders => CreateOrder')
+    expect(endpointName.textContent).toBe('POST /api/orders => CreateOrder')
+
+    const handlerName = within(items()[4]).getByTitle('handler Orders.LoadAsync')
+    expect(handlerName.textContent).toBe('Orders.LoadAsync')
+
+    const actionRow = items().find(i => i.dataset.spanId === 'act-1')!
+    expect(within(actionRow).getByTitle('action OrdersController.Create').textContent).toBe('OrdersController.Create')
+
+    const internalRow = items().find(i => i.dataset.spanId === 'int-1')!
+    expect(within(internalRow).getByTitle('handler stays when kind differs').textContent).toBe('handler stays when kind differs')
+  })
+
   it('deep chains cap their indentation', () => {
     const base = success.roots[0]
     let node: NodeView = { ...base, children: [] }

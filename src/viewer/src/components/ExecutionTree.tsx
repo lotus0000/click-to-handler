@@ -5,7 +5,7 @@ import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { formatMs } from '@/model/time'
-import { rows, traceBounds, type Row } from '@/model/tree'
+import { rows, traceBounds, treeSpanName, type Row } from '@/model/tree'
 import { CorrelationBadge, GapChip, KindTag, RoutingChip } from './badges'
 
 // Indentation stops growing here so deep chains keep room for names; the real depth is shown instead.
@@ -138,7 +138,7 @@ const TreeRow = memo(function TreeRow({ row, total, selected, collapsed, onToggl
           {row.depth > MAX_INDENT_LEVELS && <span className="shrink-0 font-mono text-[11px] text-muted-foreground">depth {row.depth + 1}</span>}
           <KindTag kind={node.kind} />
           <span className={cn('min-w-20 truncate', row.error && 'text-error')} title={node.span.name}>
-            {node.span.name}
+            {treeSpanName(node.kind, node.span.name)}
           </span>
           {node.code?.evidence === 'routing' && <RoutingChip fn={node.code.function} />}
           {heuristic && <CorrelationBadge kind="heuristic" />}
