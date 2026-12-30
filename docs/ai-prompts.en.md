@@ -9,7 +9,8 @@ Copy a prompt below and replace any `<...>` placeholders. To let your coding age
 ```text
 Add click-to-handler to this project. Follow the quick start in
 https://github.com/lotus0000/click-to-handler exactly, and change only the
-web project file, Program.cs and the Vite config.
+web project file (and Directory.Packages.props if versions are kept there),
+Program.cs, the Vite config, and package.json with its lock file.
 Keep click-to-handler in Debug and Development only; Release builds must
 contain none of it. Do not touch business code or unrelated files.
 Keep the app's existing OpenTelemetry, permissions and validation unchanged.
@@ -28,7 +29,7 @@ Steps to reproduce: <steps>; expected: <expected>; actual: <actual>.
 Read the latest recorded trace through click-to-handler mcp (or use this
 evidence if MCP is not connected: <redacted trace, error or screenshot>).
 Treat only recorded spans as execution evidence. Distinguish routing metadata,
-heuristic links and stack traces, and mark unrecorded methods as unknown.
+links made by timing and stack traces, and mark unrecorded methods as unknown.
 Tie every claim to a recorded span or code path, and list open hypotheses.
 Reproduce the problem and confirm the root cause before making a minimal fix.
 Add tests, keep Release isolation intact, and do not send raw traces, headers,

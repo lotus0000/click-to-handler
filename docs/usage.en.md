@@ -16,7 +16,7 @@ GitHub Release on [`lotus0000/click-to-handler`](https://github.com/lotus0000/cl
 
 Requirements:
 - Your ASP.NET Core web project must target **.NET 10 or newer**, built with the .NET 10 SDK (or newer; the `click-to-handler` tool rolls forward across major versions).
-- Frontend: Node 20+ and Vite 6+ for the Vite plugin (the sample demo needs Node 22.12+, Node 24 recommended, and Docker for PostgreSQL).
+- Frontend: Node 20+ and Vite 6+ for the Vite plugin (the sample shop needs Node 22.12 or newer, and Docker for PostgreSQL).
 - Installing packages does not start any services automatically.
 
 For offline or pre-release packages from a GitHub Release, download the `.nupkg` and `.tgz` assets with `gh release download`
@@ -63,6 +63,9 @@ Your web project must target .NET 10 or newer. See [integration.md](integration.
    <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
    ```
 
+   If your solution keeps versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />`
+   there and leave `Version` out of the line above.
+
    ```csharp
    #if CLICK_TO_HANDLER
    builder.AddClickToHandler();
@@ -104,11 +107,11 @@ another VS Code-based editor on `PATH` (such as `codium`). Anything other than `
 - **Port 4318 is already taken:** `click-to-handler` exits with code 2 and says whether another viewer or another program holds the port. Start it with `--urls http://127.0.0.1:<port>` and set `ClickToHandler:Endpoint` plus `CLICK_TO_HANDLER_COLLECTOR` (or the Vite plugin's `collector` option) to match.
 - **The app has its own OpenTelemetry sampler:** a line at start-up and **Explain -> Visibility** in the viewer say so, and only the requests it samples appear. Enable `AlwaysOnSampler` in Development to see every request.
 - **The request started more than a second after the click:** the request appears under "No interaction" instead of under the click. Raise `windowMs` in `clickToHandler({ windowMs })` or wrap the flow in `trackInteraction`.
-- **The request goes to another origin:** the browser span and backend span appear as separate traces without a shared link. Proxy the API through Vite or allow the origin in `clickToHandler({ propagateTo: ['https://api.example'] })`.
+- **The page calls the API on another origin:** the click with its request and the API's steps appear as two entries. Proxy the API through Vite, or join them with `clickToHandler({ propagateTo: ['https://localhost:7042'] })`; the API's CORS policy must then allow the `traceparent` header (`AllowAnyHeader()` does). Without `propagateTo`, requests to servers on other computers are not recorded.
 
 ## Interpret results and verify integration
 
-Only recorded spans are execution evidence. Routing metadata, timing-based correlation, and stack traces are not a
+Only recorded spans are execution evidence. Routing metadata, links made by timing, and stack traces are not a
 complete method execution tree. Unrecorded steps are shown as unknown. This version does not automatically record every
 service or repository method called inside a handler.
 
@@ -119,6 +122,17 @@ sensitive information.
 - Click the actual UI and verify new traces, success/failure status, and opening handler source files.
 - Run `scripts/test-all.sh` in the click-to-handler repository for automated checks. See [manual-checks.md](manual-checks.md)
   for manual acceptance.
+
+## Remove it
+
+Undo the three edits (the package line, the `#if CLICK_TO_HANDLER` blocks, the Vite plugin), then:
+
+```bash
+npm uninstall click-to-handler
+dotnet tool uninstall -g ClickToHandler
+```
+
+If you connected a coding agent, remove it there too, for example with `claude mcp remove click-to-handler`.
 
 ## Maintain releases
 

@@ -32,7 +32,9 @@ Leave the viewer running and use a second terminal for the next steps. Without i
 <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
 ```
 
-and switch it on in `Program.cs`, before `builder.Build()`:
+(If your solution keeps versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />` there and leave `Version` out here.)
+
+Then switch it on in `Program.cs`, before `builder.Build()`:
 
 ```csharp
 #if CLICK_TO_HANDLER
@@ -55,17 +57,20 @@ export default defineConfig({
 })
 ```
 
-Now start your app as usual, open <http://127.0.0.1:4318> and click something. If nothing shows up, see [the usage guide](docs/usage.en.md).
+Now start your app as usual, open <http://127.0.0.1:4318> and click something. If nothing shows up, see [the usage guide](docs/usage.en.md#when-nothing-shows-up).
+
+Does your page call the API on another address, without a Vite proxy? Name that address, so that both sides show as one: `clickToHandler({ propagateTo: ['https://localhost:7042'] })`. The API's CORS policy must allow the `traceparent` header.
 
 <details>
 <summary>Or let your coding agent do it</summary>
 
 ```text
 Add click-to-handler to this project. Follow the quick start in
-https://github.com/lotus0000/click-to-handler exactly, and change only the
-web project file, Program.cs and the Vite config. Then build the project,
-run its tests, and start the viewer and the app. Tell me what the viewer
-shows after one click.
+https://github.com/lotus0000/click-to-handler exactly, and change nothing
+else: only the web project file (and Directory.Packages.props if versions
+are kept there), Program.cs, the Vite config, and package.json with its lock
+file. Then build the project, run its tests, and start the viewer and the
+app. Tell me what the viewer shows after one click.
 ```
 
 </details>
@@ -86,7 +91,7 @@ cd click-to-handler
 node scripts/demo.mjs
 ```
 
-This needs the .NET 10 SDK, Node 24, and Docker for the shop's PostgreSQL. It prints two addresses: the shop and the viewer.
+This needs the .NET 10 SDK, Node 22.12 or newer, and Docker for the shop's PostgreSQL. It prints two addresses: the shop and the viewer.
 
 ## What you see
 
@@ -95,12 +100,12 @@ This needs the .NET 10 SDK, Node 24, and Docker for the shop's PostgreSQL. It pr
 | The click | the browser | none |
 | The request | `fetch` and `XMLHttpRequest`, so Axios too | none |
 | The endpoint, with your handler's source | ASP.NET Core, for Minimal APIs and controllers | none |
-| The handler alone, without binding and filters | controllers: automatic. Minimal APIs: `.WithClickToHandlerSpan()` | one call |
+| The handler alone, without binding and filters | controllers: automatic. Minimal APIs: `.WithClickToHandlerSpan()` | [one call inside `#if`](docs/integration.md#optional-handler-spans-for-minimal-apis) |
 | Database calls | PostgreSQL through Npgsql, also below EF Core and Dapper | none |
 | Calls to other services | `HttpClient` | none |
 | The exception, on the step that failed | ASP.NET Core and the steps above | none |
 
-**Nothing is guessed.** The viewer shows only what was recorded, and says so where something is missing. One link rests on timing: a request that starts within a second after a click is joined to that click and marked "heuristic". Use [`trackInteraction`](docs/integration.md) where you need certainty.
+**Nothing is guessed.** The viewer shows only what was recorded, and says so where something is missing. One link rests on timing: a request that starts within a second after a click is joined to that click and marked "linked by timing". Use [`trackInteraction`](docs/integration.md) where you need certainty.
 
 ## Is it safe to add?
 
@@ -109,6 +114,7 @@ This needs the .NET 10 SDK, Node 24, and Docker for the shop's PostgreSQL. It pr
 - **No SQL text, parameters, headers or bodies are recorded.** A database call shows as `UPDATE products`. Exception messages and stack traces are shown.
 - **It costs less than 0.1 ms per request** in [our benchmark](benchmarks/README.md). When the viewer is not running, your app works as before.
 - **It works beside your own OpenTelemetry**, for example in Aspire apps. Your traces stay as they are, and you see the requests that your sampler records.
+- **It is quick to remove.** Undo the three edits, then run `npm uninstall click-to-handler` and `dotnet tool uninstall -g ClickToHandler`. If you connected Claude Code, also `claude mcp remove click-to-handler`.
 
 ## What it does not do yet
 

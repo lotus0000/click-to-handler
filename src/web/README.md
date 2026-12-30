@@ -23,4 +23,6 @@ export default defineConfig({
 
 The plugin runs only in the Vite dev server and is excluded from production builds, `vite preview`, and Vitest.
 
+Does your page call the API on another origin, without a Vite proxy? Join both sides with `clickToHandler({ propagateTo: ['https://localhost:7042'] })`; the API's CORS policy must allow the `traceparent` header.
+
 Documentation and source: <https://github.com/lotus0000/click-to-handler>

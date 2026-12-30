@@ -9,7 +9,8 @@
 ```text
 把 click-to-handler 加進這個專案。請完全照
 https://github.com/lotus0000/click-to-handler 的快速開始步驟做，只修改
-Web 專案檔、Program.cs 和 Vite 設定。
+Web 專案檔（版本集中管理時再加上 Directory.Packages.props）、Program.cs、
+Vite 設定，以及 package.json 和它的 lock 檔。
 只在 Debug 與 Development 啟用，Release 版本不能殘留任何 click-to-handler。
 不要修改業務程式碼或不相關的檔案。
 保留專案原有的 OpenTelemetry、權限與驗證設定。
@@ -27,7 +28,7 @@ Web 專案檔、Program.cs 和 Vite 設定。
 重現步驟：<操作步驟>；預期結果：<預期行為>；實際結果：<實際結果>。
 請透過 click-to-handler mcp 讀取最新的 trace（若未連接 MCP，請根據這份
 資料調查：<去識別化的 trace、錯誤訊息或截圖>）。
-只把實際錄到的 span 當成執行證據；區分 routing metadata、heuristic 連結與
+只把實際錄到的 span 當成執行證據；區分 routing metadata、靠時間接上的連結與
 stack trace，沒錄到的方法標示為 unknown，不要自行推論。
 每個結論都要對應到實際 span 或程式碼路徑，並列出尚未驗證的假設。
 先重現並確認根因再做最小修復，補上測試並維持 Release 版本隔離。

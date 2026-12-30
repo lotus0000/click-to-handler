@@ -13,7 +13,7 @@ What click-to-handler leaves out by design, and the known small problems you mig
 - **Other tracing tools are not noticed.** For tools that register no OpenTelemetry `TracerProvider` in DI (such as classic Application Insights or a raw `ActivityListener`), click-to-handler records every request, so they may see activities that would not have been created otherwise; set `ClickToHandler:Enabled` to `false` when you need them isolated.
 - **Exception messages, stack traces, and custom app tags are recorded locally.** SQL text, parameters, connection strings, URL query strings, headers, bodies, client addresses, and `enduser.*` tags are never sent, but exceptions and custom tags you add yourself are; keep click-to-handler in Debug and Development only.
 - **Developer exception page catches unhandled exceptions in Development.** The server span gets status 500 without an unhandled flag; open the endpoint, action, or handler span to read the recorded exception.
-- **Timing links can attach unrelated requests.** Without `trackInteraction`, any `fetch` or `XMLHttpRequest` (including plain Axios) started within 1 second of a click is joined to that click and marked "heuristic"; use `trackInteraction` where you need certainty.
+- **Timing links can attach unrelated requests.** Without `trackInteraction`, any `fetch` or `XMLHttpRequest` (including plain Axios) started within 1 second of a click is joined to that click and marked "linked by timing"; use `trackInteraction` where you need certainty.
 - **Interaction labels come from markup, never typed input.** Button or link text is used by default; pass `textLabels: false` to fall back to tag names, or set `data-click-to-handler`.
 - **Background and start-up work has no click.** Operations outside an HTTP request appear as separate traces under "No interaction"; filter the activity list by interaction or route.
 - **Apps that wrap `window.fetch` get a hidden `<iframe>` in development.** The browser runtime uses it to obtain a native `fetch` for OTLP exports so your app's wrapper is bypassed; ignore the hidden element (it is excluded from production builds).
@@ -28,7 +28,7 @@ What click-to-handler leaves out by design, and the known small problems you mig
 
 ### Clicking around
 
-- **Clicks on non-interactive elements (such as `<tr onClick>` or `<div onClick>`) neither start nor clear a heuristic link.** A request triggered within `windowMs` of an earlier button click attaches to that earlier button; add `data-click-to-handler="..."` to the element or use `trackInteraction`.
+- **Clicks on non-interactive elements (such as `<tr onClick>` or `<div onClick>`) neither start nor clear a link by timing.** A request triggered within `windowMs` of an earlier button click attaches to that earlier button; add `data-click-to-handler="..."` to the element or use `trackInteraction`.
 - **On a form submit with a submitter button, the form's own `data-click-to-handler`, `name`, and `id` are ignored.** Put `data-click-to-handler` or `aria-label` on the submit button instead.
 - **Relative URLs resolve against `location.href`, not `document.baseURI`.** In apps that use `<base href>`, pass absolute paths or configure `propagateTo` against the resolved URLs.
 - **Passing a malformed URL to `fetch` right after a click can throw synchronously instead of returning a rejected promise.** Fix the URL; native `fetch` runs untouched outside the click window.

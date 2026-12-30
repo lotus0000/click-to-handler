@@ -32,7 +32,9 @@ click-to-handler
 <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
 ```
 
-並在 `Program.cs` 的 `builder.Build()` 之前啟用：
+（如果你的方案把版本集中寫在 `Directory.Packages.props`，請把 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />` 加在那裡，並拿掉這一行的 `Version`。）
+
+接著在 `Program.cs` 的 `builder.Build()` 之前啟用：
 
 ```csharp
 #if CLICK_TO_HANDLER
@@ -55,14 +57,17 @@ export default defineConfig({
 })
 ```
 
-接著照常啟動你的專案，打開 <http://127.0.0.1:4318>，在畫面上點點看。如果沒看到資料，請看[使用教學](docs/usage.zh-TW.md)。
+接著照常啟動你的專案，打開 <http://127.0.0.1:4318>，在畫面上點點看。如果沒看到資料，請看[使用教學](docs/usage.zh-TW.md#什麼都沒有顯示時)。
+
+前端直接呼叫另一個網址的 API、沒有透過 Vite proxy 嗎？把那個網址寫進設定，兩邊才會接成同一筆：`clickToHandler({ propagateTo: ['https://localhost:7042'] })`。API 的 CORS 設定也要允許 `traceparent` 這個 header。
 
 <details>
 <summary>或交給 coding agent 幫你裝</summary>
 
 ```text
 把 click-to-handler 加進這個專案。請完全照 https://github.com/lotus0000/click-to-handler
-的快速開始步驟做，只修改 Web 專案檔、Program.cs 和 Vite 設定。接著建置專案、跑測試，
+的快速開始步驟做，只修改 Web 專案檔（版本集中管理時再加上 Directory.Packages.props）、
+Program.cs、Vite 設定，以及 package.json 和它的 lock 檔。接著建置專案、跑測試，
 然後啟動 viewer 與應用程式，點一次畫面後告訴我 viewer 顯示了什麼。
 ```
 
@@ -84,7 +89,7 @@ cd click-to-handler
 node scripts/demo.mjs
 ```
 
-需要 .NET 10 SDK、Node 24，以及用來跑範例 PostgreSQL 的 Docker。啟動後會印出兩個網址：商店與 viewer。
+需要 .NET 10 SDK、Node 22.12 以上，以及用來跑範例 PostgreSQL 的 Docker。啟動後會印出兩個網址：商店與 viewer。
 
 ## 你會看到什麼
 
@@ -93,12 +98,12 @@ node scripts/demo.mjs
 | 點擊操作 | 瀏覽器 | 不需要 |
 | HTTP 請求 | `fetch` 與 `XMLHttpRequest`（含 Axios） | 不需要 |
 | Endpoint 與對應 handler 原始碼 | ASP.NET Core（Minimal API 與 controller） | 不需要 |
-| 單獨的 handler（不含 binding 與 filter） | controller 自動提供；Minimal API 加 `.WithClickToHandlerSpan()` | 一行呼叫 |
+| 單獨的 handler（不含 binding 與 filter） | controller 自動提供；Minimal API 加 `.WithClickToHandlerSpan()` | [`#if` 裡的一行](docs/integration.md#optional-handler-spans-for-minimal-apis) |
 | 資料庫查詢 | 透過 Npgsql 執行的 PostgreSQL（含 EF Core 與 Dapper 底層） | 不需要 |
 | 呼叫其他服務 | `HttpClient` | 不需要 |
 | 發生例外的那個步驟 | ASP.NET Core 與上述各步驟 | 不需要 |
 
-**不靠猜測。** viewer 只顯示實際錄到的資料，缺少的部分會直接標出來。唯一靠時間推論的連結是：點擊後一秒內發出的請求會歸到那次點擊下，並標記為 `heuristic`。需要精確對應時，改用 [`trackInteraction`](docs/integration.md)。
+**不靠猜測。** viewer 只顯示實際錄到的資料，缺少的部分會直接標出來。唯一靠時間推論的連結是：點擊後一秒內發出的請求會歸到那次點擊下，並標記為「linked by timing」。需要精確對應時，改用 [`trackInteraction`](docs/integration.md)。
 
 ## 加進專案安全嗎？
 
@@ -107,6 +112,7 @@ node scripts/demo.mjs
 - **不記錄 SQL 原文、參數、header 或 body。** 資料庫查詢只顯示像 `UPDATE products` 這樣的摘要。例外訊息與 stack trace 會顯示。
 - **每次請求額外負擔低於 0.1 ms**，詳見[效能測試](benchmarks/README.md)。viewer 沒開時，你的應用程式照常運作。
 - **可以和你原有的 OpenTelemetry 一起用**，例如 Aspire 專案。你的追蹤紀錄不會改變，看得到的是你的 sampler 有記錄的請求。
+- **不想用了，很快就能拿掉。** 還原那三處修改，再執行 `npm uninstall click-to-handler` 和 `dotnet tool uninstall -g ClickToHandler`。如果接過 Claude Code，另外執行 `claude mcp remove click-to-handler`。
 
 ## 目前還不支援
 

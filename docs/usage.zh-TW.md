@@ -16,7 +16,7 @@
 
 需求：
 - 你的 ASP.NET Core Web 專案目標框架必須為 **.NET 10 以上**，並安裝 .NET 10 SDK（或更新版本；CLI 工具支援 major roll-forward）。
-- 前端需使用 Node 20+ 與 Vite 6+（範例 demo 另需 Node 22.12+，建議 Node 24，以及用來跑 PostgreSQL 的 Docker）。
+- 前端需使用 Node 20+ 與 Vite 6+（範例商店另需 Node 22.12 以上，以及用來跑 PostgreSQL 的 Docker）。
 - 安裝套件不會自動啟動任何背景服務。
 
 若需要離線或本機打包版本，可從 GitHub Release 下載 `.nupkg` / `.tgz`，或在 repo 內執行 `scripts/pack-local.sh`。
@@ -57,6 +57,9 @@ CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
    <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
    ```
 
+   如果你的方案把版本集中寫在 `Directory.Packages.props`，請把 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />`
+   加在那裡，並拿掉上面那一行的 `Version`。
+
    ```csharp
    #if CLICK_TO_HANDLER
    builder.AddClickToHandler();
@@ -96,11 +99,11 @@ CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
 - **4318 連接埠已被占用：** `click-to-handler` 會以結束碼 2 退出並說明是另一個 viewer 或其他程式占用了連接埠。請改用 `--urls http://127.0.0.1:<port>` 啟動，並同步設定後端的 `ClickToHandler:Endpoint` 與前端的 `CLICK_TO_HANDLER_COLLECTOR`（或 Vite 外掛的 `collector` 選項）。
 - **應用程式本身已有 OpenTelemetry sampler：** 啟動時會印出一行說明，viewer 的 **Explain -> Visibility** 也會標示，而且只會出現被取樣的請求。在 Development 改用 `AlwaysOnSampler` 即可看到每個請求。
 - **請求在點擊超過 1 秒後才發出：** 請求會顯示在「No interaction」而非該次點擊底下。請調高 `clickToHandler({ windowMs })` 或用 `trackInteraction` 包住流程。
-- **請求送到不同 origin：** 瀏覽器與後端會分成兩筆沒有關聯的 trace。請透過 Vite proxy 轉送 API，或在 `clickToHandler({ propagateTo: ['https://api.example'] })` 允許該 origin。
+- **前端呼叫的 API 在另一個 origin：** 點擊和請求是一筆，API 的步驟是另一筆。請透過 Vite proxy 轉送 API，或用 `clickToHandler({ propagateTo: ['https://localhost:7042'] })` 接成同一筆；此時 API 的 CORS 設定要允許 `traceparent` header（`AllowAnyHeader()` 就可以）。沒有設定 `propagateTo` 時，送往其他電腦的請求不會被記錄。
 
 ## 怎麼判讀、驗收
 
-只能把實際 recorded span 當作執行證據；routing metadata、時間推測關聯與 stack trace 不是完整 method execution tree。
+只能把實際 recorded span 當作執行證據；routing metadata、靠時間接上的連結與 stack trace 不是完整 method execution tree。
 未錄到的步驟會標示為 unknown。目前不自動記錄 handler 內每個 service/repository method。
 
 SQL 預設只顯示操作與資料表，但 exception message、stack trace、自訂 tags 仍可能含敏感資料。
@@ -108,6 +111,17 @@ SQL 預設只顯示操作與資料表，但 exception message、stack trace、�
 - 接入後跑專案既有測試與 Release 版本建置；若 Dockerfile 在 `dotnet publish -c Release --no-restore` 前先跑 `dotnet restore`，請改為 `dotnet restore -p:Configuration=Release` 以避免出現 `CTH001` 警告。
 - 實際點 UI，確認新 trace、成功/失敗狀態與編輯器開檔都正常。
 - 自動檢查：在 click-to-handler repo 執行 `scripts/test-all.sh`；人工項目見 [manual-checks.md](manual-checks.md)。
+
+## 移除
+
+還原那三處修改（套件那一行、`#if CLICK_TO_HANDLER` 區塊、Vite 外掛），再執行：
+
+```bash
+npm uninstall click-to-handler
+dotnet tool uninstall -g ClickToHandler
+```
+
+如果接過 coding agent，也要從那邊移除，例如 `claude mcp remove click-to-handler`。
 
 ## 維護 Release
 

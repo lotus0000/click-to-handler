@@ -57,6 +57,8 @@ export default defineConfig({
 
 Start your backend and Vite dev server as usual, open <http://127.0.0.1:4318>, and click in your app.
 
+If the page calls the API on another origin, without a Vite proxy, see [An API on another origin](#an-api-on-another-origin).
+
 ---
 
 ## Backend details
@@ -173,9 +175,9 @@ running (printing one line the first time).
 |---|---|---|
 | `collector` | `CLICK_TO_HANDLER_COLLECTOR` or `http://127.0.0.1:4318` | Collector base URL. |
 | `serviceName` | `name` in your app's `package.json` (or `web`) | Service name attached to browser spans. |
-| `windowMs` | `1000` | Timing window (ms) for heuristic click correlation. |
+| `windowMs` | `1000` | How long after a click (ms) a request is still joined to it. |
 | `textLabels` | `true` | Use button/link text as interaction labels. |
-| `propagateTo` | `[]` | Cross-origin URL prefixes allowed to receive `traceparent`. |
+| `propagateTo` | `[]` | URL prefixes on other origins that get a `traceparent` header, so that the API's steps join the click. |
 
 `samples/MinimalApiSample.Web/vite.config.ts` shows the plugin working behind a path proxy (`DEV_PUBLIC_URL`).
 
@@ -196,9 +198,8 @@ files).
 ### Linking requests to a click
 
 A `fetch` or `XMLHttpRequest` that starts shortly after a click is linked by timing with no code at all, and this
-includes a plain Axios instance. The viewer marks timing-based links as "heuristic". Labels come from markup
-(`data-click-to-handler`, `aria-label`, button text), never from what a user typed. Cross-origin requests get a
-`traceparent` only when allowed with `propagateTo`.
+includes a plain Axios instance. The viewer marks such a link "linked by timing". Labels come from markup
+(`data-click-to-handler`, `aria-label`, button text), never from what a user typed.
 
 `trackInteraction` with `ix.fetch` or `ix.axiosConfig()` makes the link exact, for example when two clicks follow each
 other quickly or requests run across multiple awaits. `instrumentAxios(api)` is only needed when you use
@@ -220,6 +221,23 @@ await trackInteraction('Create order', ix => api.post('/orders', body, ix.axiosC
 ```
 
 `samples/MinimalApiSample.Web` shows all three styles.
+
+### An API on another origin
+
+With a Vite proxy there is nothing to do. Without one, the browser may only add a header if the API allows it, so
+click-to-handler leaves such a request exactly as it is. You then see two entries: the click with its request, and the
+API's steps. This is limited to addresses on your own computer; requests to other servers, such as maps or analytics,
+are not recorded.
+
+To see both as one, name the API's address, and allow the header in its CORS policy (`AllowAnyHeader()` includes it):
+
+```ts
+clickToHandler({ propagateTo: ['https://localhost:7042'] })
+```
+
+```csharp
+policy.WithOrigins("http://localhost:5173").WithHeaders("content-type", "traceparent")
+```
 
 ---
 

@@ -14,6 +14,8 @@ In your `.csproj` (Debug only):
 <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
 ```
 
+If your solution keeps versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />` there and leave `Version` out of the line above.
+
 In `Program.cs`, before `builder.Build()`:
 
 ```csharp
