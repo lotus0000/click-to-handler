@@ -126,6 +126,73 @@ describe('heuristic correlation', () => {
     }
   })
 
+  it('clicks on summary, checkbox, radio and ARIA roles start a heuristic interaction', async () => {
+    current = start()
+    const cases: Array<[string, string]> = [
+      ['<details><summary>More filters</summary></details>', 'summary'],
+      ['<input type="checkbox" aria-label="Remember me">', 'input[type=checkbox]'],
+      ['<input type="radio" aria-label="Pay by card">', 'input[type=radio]'],
+      ['<div role="menuitem">Rename</div>', '[role=menuitem]'],
+      ['<div role="menuitemcheckbox">Show totals</div>', '[role=menuitemcheckbox]'],
+      ['<div role="menuitemradio">Sort by name</div>', '[role=menuitemradio]'],
+      ['<div role="tab">Overview</div>', '[role=tab]'],
+      ['<div role="option">KB-01</div>', '[role=option]'],
+      ['<div role="switch">Dark mode</div>', '[role=switch]'],
+      ['<div role="checkbox">Select all</div>', '[role=checkbox]'],
+      ['<div role="radio">Express</div>', '[role=radio]'],
+      ['<div role="link">Docs</div>', '[role=link]'],
+    ]
+    for (const [html, selector] of cases) {
+      document.body.innerHTML = html
+      document.querySelector(selector)!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      await fetch('/api/x')
+    }
+    expect(current.spans().filter(s => s.name.startsWith('interaction: ')).map(s => s.name)).toEqual([
+      'interaction: More filters',
+      'interaction: Remember me',
+      'interaction: Pay by card',
+      'interaction: Rename',
+      'interaction: Show totals',
+      'interaction: Sort by name',
+      'interaction: Overview',
+      'interaction: KB-01',
+      'interaction: Dark mode',
+      'interaction: Select all',
+      'interaction: Express',
+      'interaction: Docs',
+    ])
+  })
+
+  it('a checkbox or radio is labelled from its label element, never from a typed value', async () => {
+    current = start()
+    document.body.innerHTML = `
+      <input id="email" value="typed-secret">
+      <label for="remember">Stay signed in</label>
+      <input id="remember" type="checkbox" value="checkbox-secret">
+      <label>Pay by card <input type="radio" name="pay" value="radio-secret"></label>`
+
+    document.getElementById('remember')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await fetch('/api/session')
+    document.querySelector('input[type=radio]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    await fetch('/api/pay')
+
+    const labels = current.spans().filter(s => s.name.startsWith('interaction: ')).map(s => s.name)
+    expect(labels).toEqual(['interaction: Stay signed in', 'interaction: Pay by card'])
+    const text = JSON.stringify(current.spans().map(s => ({ name: s.name, attributes: s.attributes })))
+    for (const secret of ['typed-secret', 'checkbox-secret', 'radio-secret'])
+      expect(text).not.toContain(secret)
+  })
+
+  it('a click on empty space starts nothing', async () => {
+    current = start()
+    document.body.innerHTML = '<div id="empty">plain text</div>'
+    document.getElementById('empty')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+
+    await fetch('/api/x')
+
+    expect(current.spans()).toHaveLength(0)
+  })
+
   it('textLabels: false falls back to the tag name', async () => {
     current = start({ textLabels: false })
     button('<button>Secret customer name</button>').click()
@@ -133,6 +200,17 @@ describe('heuristic correlation', () => {
     await fetch('/api/x')
 
     expect(named(current.spans(), 'interaction: button')).toHaveLength(1)
+  })
+
+  it('textLabels: false does not record checkbox label text', async () => {
+    current = start({ textLabels: false })
+    document.body.innerHTML = '<label>Jane Example <input type="checkbox"></label>'
+    document.querySelector('input')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+
+    await fetch('/api/x')
+
+    expect(named(current.spans(), 'interaction: input')).toHaveLength(1)
+    expect(JSON.stringify(current.spans().map(s => ({ name: s.name, attributes: s.attributes })))).not.toContain('Jane Example')
   })
 
   it('form submits use the submitter text, or the form name without one', async () => {

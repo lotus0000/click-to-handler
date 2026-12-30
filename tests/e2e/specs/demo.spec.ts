@@ -70,6 +70,28 @@ test('Out of stock: 500, the exception on the handler, and Explain names it', as
   await expect(viewer.getByRole('region', { name: 'Errors' })).toContainText('Out of stock: MON-27')
 })
 
+test('a bare XMLHttpRequest after a click is linked by timing', async ({ context }) => {
+  const { shop, viewer } = await openBoth(context)
+
+  await shop.evaluate(() => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = 'Load products with XHR'
+    button.addEventListener('click', () => {
+      const xhr = new XMLHttpRequest()
+      xhr.open('GET', '/api/products')
+      xhr.send()
+    })
+    document.querySelector('.actions')!.appendChild(button)
+  })
+
+  await shop.getByRole('button', { name: 'Load products with XHR' }).click()
+  await expect(trace(viewer).getByText('Load products with XHR', { exact: true })).toBeVisible()
+  await expect(trace(viewer).getByText('heuristic').first()).toBeVisible()
+  await expect(rows(viewer).filter({ hasText: 'browser-request' }).first()).toBeVisible()
+  await expect(rows(viewer).filter({ hasText: 'GET /api/products' }).first()).toBeVisible()
+})
+
 test('Refresh products is linked by timing; Axios with ix.axiosConfig() is linked explicitly', async ({ context }) => {
   const { shop, viewer } = await openBoth(context)
 
