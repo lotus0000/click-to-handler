@@ -9,6 +9,8 @@ namespace ClickToHandler.Collector.Agents;
 /// <summary>"click-to-handler mcp": lets a coding agent read the recorded traces over stdin and stdout (MCP).</summary>
 internal static class McpCommand
 {
+    public static readonly IReadOnlySet<string> Names = new HashSet<string> { "mcp" };
+
     private const string Instructions =
         "click-to-handler records what the server did after a click or request in the web app that the user is running locally: request, endpoint, handler with file and line, database calls, exception. "
         + "Use it when the user asks what happened after a click or request, why it failed, or why it was slow, before you search the code. "

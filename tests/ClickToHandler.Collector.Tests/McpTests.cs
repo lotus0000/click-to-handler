@@ -152,6 +152,27 @@ public class McpTests
         McpProcess.AssertPortFree(port);
     }
 
+    [Fact]
+    public async Task Two_agents_share_one_viewer_and_the_second_takes_over()
+    {
+        var port = McpProcess.FreePort();
+        var both = await Task.WhenAll(Enumerable.Range(0, 2).Select(_ => McpProcess.ConnectAsync($"--urls=http://127.0.0.1:{port}")));
+        await using var first = both[0];
+        await using var second = both[1];
+        var answers = await Task.WhenAll(both.Select(m => m.CallAsync("list_traces")));
+        Assert.All(answers, a => Assert.False(a.IsError, a.Text));
+        using (var client = Client(port)) await SendAsync(client, AgentTrace.OutOfStock());
+        Assert.All(await Task.WhenAll(both.Select(m => m.CallAsync("get_trace"))), a => Assert.Contains("FAILED in handler", a.Text));
+
+        await first.CloseAsync();
+        Assert.False((await second.CallAsync("list_traces")).IsError);
+        await second.CloseAsync();
+
+        McpProcess.AssertPortFree(port);
+        await first.AssertOnlyProtocolAsync();
+        await second.AssertOnlyProtocolAsync();
+    }
+
     [Theory]
     [InlineData("another program", "Another program answers at")]
     [InlineData("an older viewer", "is too old for coding agents")]
@@ -179,6 +200,9 @@ public class McpTests
     [Theory]
     [InlineData("--urls=http://0.0.0.0:4318", "loopback")]
     [InlineData("--urls=nonsense", "is not a URL")]
+    [InlineData("--url=http://127.0.0.1:4318", "unknown option '--url'")]
+    [InlineData("--source-root", "option '--source-root' requires a value")]
+    [InlineData("stray", "unknown option 'stray'")]
     public async Task A_wrong_option_is_a_tool_error_and_a_line_on_stderr(string option, string expected)
     {
         await using var mcp = await McpProcess.ConnectAsync(option);

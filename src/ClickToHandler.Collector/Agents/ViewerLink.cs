@@ -57,20 +57,23 @@ internal sealed class ViewerLink(string[] args) : IAsyncDisposable
                 var address = _started ?? options.Urls[0];
                 // Port 0 means "any free port": there is no address to ask until it has started.
                 if (address.Port != 0 && await ProbeAsync(address, cancel) is { } roots) return (address, NoteFor(roots, options.SourceRoots, address));
-                if (_started is not null || attempt > 0)
-                {
-                    await StopAsync();
-                    _app = Create();
-                }
+                // Started before, but it does not answer any more.
+                if (_started is not null) await StopAsync();
+                _app ??= Create();
                 try
                 {
-                    await _app.StartAsync(cancel);
+                    // Not the caller's token: a call that is cancelled must not leave a half-started viewer behind.
+                    await _app.StartAsync(CancellationToken.None);
                     _started = new Uri(_app.Urls.First());
                     return (_started, "");
                 }
-                // Another agent's viewer was faster: use that one.
-                catch (Exception e) when (CollectorCli.IsAddressInUse(e) && attempt == 0) { }
-                catch (Exception e) when (CollectorCli.IsAddressInUse(e)) { throw Taken(address); }
+                catch (Exception e) when (CollectorCli.IsAddressInUse(e))
+                {
+                    // An app that failed to start cannot start again.
+                    await StopAsync();
+                    // Another agent's viewer may have been faster: then the second look finds it.
+                    if (attempt > 0) throw Taken(address);
+                }
             }
         }
         finally { _one.Release(); }

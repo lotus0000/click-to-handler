@@ -392,16 +392,27 @@ internal static partial class TraceText
 
     private static string TypeName(string type) => type.Length == 0 ? "Exception" : Clean(type[(type.LastIndexOf('.') + 1)..]);
 
+    [GeneratedRegex(@"<[^.]*>g__(\w+)\|\w+")]
+    private static partial Regex LocalFunction();
+
+    [GeneratedRegex(@"\.<>c(__DisplayClass\w+)?(?=\.)")]
+    private static partial Regex ClosureType();
+
+    [GeneratedRegex(@"<[^.]*>b__\w+")]
+    private static partial Regex Lambda();
+
     /// <summary>"Shop.Orders.OrderService.CreateAsync(String sku)" → "OrderService.CreateAsync".</summary>
-    private static string MethodName(string method)
+    internal static string MethodName(string method)
     {
         var parenthesis = method.IndexOf('(');
         var name = parenthesis < 0 ? method : method[..parenthesis];
-        var parts = name.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        var take = 2;
-        // Compiler-made types ("<>c") say nothing on their own: keep the type they belong to.
-        while (take < parts.Length && parts[^take].StartsWith('<')) take++;
-        return parts.Length <= take ? name : string.Join('.', parts[^take..]);
+        // What the compiler makes of local functions and lambdas: "<<Main>$>g__Greet|0_0", "<>c.<Map>b__0".
+        name = LocalFunction().Replace(name, "$1");
+        name = Lambda().Replace(ClosureType().Replace(name, ""), "lambda");
+        var constructor = name.EndsWith("..ctor", StringComparison.Ordinal) ? "..ctor" : "";
+        var parts = name[..^constructor.Length].Split('.');
+        var take = constructor.Length > 0 ? 1 : 2;
+        return string.Join('.', parts[Math.Max(0, parts.Length - take)..]) + constructor;
     }
 
     /// <summary>The trace as flat arrays (pre-order), so that very deep traces need no recursion.</summary>

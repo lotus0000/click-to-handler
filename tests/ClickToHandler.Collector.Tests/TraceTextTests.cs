@@ -183,6 +183,15 @@ public class TraceTextTests
         Assert.Contains("  SaveException: \"See the inner exception.\"\n  caused by PostgresException: \"23505: duplicate key\"\n  at Db.Save, src/Shop/Db.cs:9\n  at OrderEndpoints.CreateOrder, src/Shop/OrderEndpoints.cs:61", Text(t));
     }
 
+    [Theory]
+    [InlineData("Shop.Orders.OrderService.CreateAsync(String sku)", "OrderService.CreateAsync")]
+    [InlineData("Program.<<Main>$>g__Greet|0_0", "Program.Greet")]
+    [InlineData("Program.<>c.<<Main>$>b__0_1(HttpContext c)", "Program.lambda")]
+    [InlineData("Shop.Orders.<>c__DisplayClass0_0.<Map>b__0(Int32 id)", "Orders.lambda")]
+    [InlineData("Shop.OrderService..ctor()", "OrderService..ctor")]
+    [InlineData("Main", "Main")]
+    public void Method_names_are_short_and_readable(string full, string expected) => Assert.Equal(expected, TraceText.MethodName(full));
+
     [Fact]
     public void At_most_five_frames()
     {
