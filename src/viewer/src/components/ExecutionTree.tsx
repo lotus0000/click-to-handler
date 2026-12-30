@@ -10,8 +10,8 @@ import { CorrelationBadge, GapChip, gapShownInTree, isWarningGap, KindTag, Routi
 
 // Indentation stops growing here so deep chains keep room for names; the real depth is shown instead.
 const MAX_INDENT_LEVELS = 12
-const INDENT_PX = 12
-const columns = 'grid grid-cols-[minmax(0,1fr)_minmax(120px,30%)_64px] gap-x-3'
+const INDENT_PX = 10
+const columns = 'grid grid-cols-[minmax(0,1fr)_minmax(68px,17%)_54px] gap-x-2'
 
 export function ExecutionTree({ view, selected, onSelect, slowMs }: {
   view: TraceView
@@ -55,10 +55,10 @@ export function ExecutionTree({ view, selected, onSelect, slowMs }: {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Legend marks={marks} />
-      <div className={cn(columns, 'border-b px-4 py-1.5 text-xs text-muted-foreground')}>
+      <div className={cn(columns, 'border-b px-3 py-1.5 text-xs text-muted-foreground')}>
         <span>Span</span>
         <span className="flex justify-between font-mono">
-          {[0, 0.25, 0.5, 0.75, 1].map(f => (
+          {[0, 0.5, 1].map(f => (
             <span key={f}>{f === 1 ? `${Math.round(total)} ms` : Math.round(total * f)}</span>
           ))}
         </span>
@@ -88,7 +88,7 @@ export function ExecutionTree({ view, selected, onSelect, slowMs }: {
 function Legend({ marks }: { marks: { routing: boolean; heuristic: boolean; warning: boolean } }) {
   if (!marks.routing && !marks.heuristic && !marks.warning) return null
   return (
-    <div aria-label="Evidence legend" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2 text-xs text-muted-foreground">
+    <div aria-label="Evidence legend" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-3 py-2 text-xs text-muted-foreground">
       {marks.routing && (
         <span className="flex items-center gap-1.5">
           <Badge variant="outline" className="border-routing/40 bg-routing-soft text-routing">route</Badge>
@@ -142,7 +142,7 @@ const TreeRow = memo(function TreeRow({ row, total, totalMs, selected, collapsed
       aria-expanded={row.hasChildren ? !collapsed : undefined}
       onClick={() => onSelect(spanId)}
       onKeyDown={onKeyDown}
-      className={cn(columns, 'cth-tree-row cursor-pointer items-start px-4 py-1 text-sm outline-none hover:bg-accent/60 focus-visible:bg-accent', selected && 'bg-accent')}
+      className={cn(columns, 'cth-tree-row cursor-pointer items-start px-3 py-1 text-[13px] outline-none hover:bg-accent/60 focus-visible:bg-accent', selected && 'bg-accent')}
     >
       <div className="min-w-0 overflow-hidden" style={{ paddingLeft: Math.min(row.depth, MAX_INDENT_LEVELS) * INDENT_PX }}>
         <div className={cn('flex min-w-0 items-center gap-1.5', heuristic && 'border-l border-dashed border-heuristic pl-1.5')}>

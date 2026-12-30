@@ -92,7 +92,7 @@ export function SourcePanel({ code, info, dark }: { code: CodeRef; info: Collect
       <div className="space-y-0.5">
         <p className="break-all font-mono text-xs">
           <span>{shownPath}</span>
-          <span className="text-muted-foreground">:{location.navigationLine}</span>
+          <span className="whitespace-nowrap text-muted-foreground">:{location.navigationLine}</span>
         </p>
         <p className="text-xs text-muted-foreground" title={describeMapping(location)}>
           {describeSource(code, location)}

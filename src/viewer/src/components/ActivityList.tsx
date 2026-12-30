@@ -61,26 +61,24 @@ const ActivityRow = memo(function ActivityRow({ summary: s, selected, onSelect }
         aria-current={selected ? 'true' : undefined}
         onClick={() => onSelect(s.traceId)}
         className={cn(
-          'grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-2 text-left text-sm hover:bg-accent',
+          'grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-0.5 rounded-md px-2 py-2 text-left text-sm hover:bg-accent',
           selected && 'bg-accent',
         )}
       >
-        <span className="font-mono text-xs text-muted-foreground">{clock(s.startUnixNano)}</span>
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate">{s.interaction ?? 'No interaction'}</span>
           {s.correlation === 'heuristic' && <CorrelationBadge kind="heuristic" />}
         </span>
         <span className="text-right font-mono text-xs text-muted-foreground">{formatMs(s.durationMs)}</span>
-        <span />
         <span className="truncate font-mono text-xs text-muted-foreground">
           {hasServer(s) ? `${s.method ?? ''} ${s.route ?? ''}`.trim() : 'no server span'}
         </span>
         <span className="text-right">
           <StatusText summary={s} />
         </span>
-        <span />
-        <span className="col-span-2 truncate font-mono text-[11px] text-muted-foreground" title={s.traceId}>
-          {shortId(s.traceId)}
+        <span className="col-span-2 flex items-center justify-between gap-2 font-mono text-[11px] text-muted-foreground">
+          <span className="shrink-0">{clock(s.startUnixNano)}</span>
+          <span className="truncate" title={s.traceId}>{shortId(s.traceId)}</span>
         </span>
       </button>
     </li>

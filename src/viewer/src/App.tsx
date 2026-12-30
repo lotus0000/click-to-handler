@@ -140,7 +140,7 @@ export function App({ live = signalRLive }: { live?: LiveSource }) {
         </p>
       )}
       <ResizablePanelGroup orientation="horizontal" defaultLayout={panes.defaultLayout} onLayoutChanged={panes.onLayoutChanged} className="min-h-0 flex-1">
-        <ResizablePanel id="activity" defaultSize="21" minSize={200} maxSize="40" className="flex min-h-0 flex-col">
+        <ResizablePanel id="activity" defaultSize="18" minSize={180} maxSize="40" className="flex min-h-0 flex-col">
         <ActivityList summaries={summaries} selected={traceId} filter={filter} onFilter={setFilter} onSelect={choose} />
         </ResizablePanel>
         <ResizableHandle withHandle aria-label="Resize activity list" />
@@ -174,7 +174,7 @@ export function App({ live = signalRLive }: { live?: LiveSource }) {
         </main>
         </ResizablePanel>
         <ResizableHandle withHandle aria-label="Resize inspector" />
-        <ResizablePanel id="inspector" defaultSize="30" minSize={300} maxSize="65" className="flex min-h-0 flex-col">
+        <ResizablePanel id="inspector" defaultSize="32" minSize={300} maxSize="65" className="flex min-h-0 flex-col">
           <Inspector view={shown} spanId={spanId} info={info} dark={theme.dark} onSelect={setSpanId} />
         </ResizablePanel>
       </ResizablePanelGroup>
