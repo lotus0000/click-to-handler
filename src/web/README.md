@@ -8,13 +8,17 @@ Browser integration and Vite 6+ dev-server plugin for [click-to-handler](https:/
 
 ## Install and add to Vite
 
+In the folder of your frontend:
+
 ```bash
 npm install -D click-to-handler
 ```
 
 ```ts
 // vite.config.ts
+import react from '@vitejs/plugin-react'
 import { clickToHandler } from 'click-to-handler/vite'
+import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react(), clickToHandler()],

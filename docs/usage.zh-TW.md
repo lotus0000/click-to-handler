@@ -54,7 +54,9 @@ CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
 2. 後端：在 `.csproj` 加入僅限 Debug 的套件參考，並在 `Program.cs` 的 `builder.Build()` 之前呼叫 `builder.AddClickToHandler()`：
 
    ```xml
-   <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+   <ItemGroup>
+     <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+   </ItemGroup>
    ```
 
    如果你的方案把版本集中寫在 `Directory.Packages.props`，請把 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />`
@@ -66,14 +68,16 @@ CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
    #endif
    ```
 
-3. 前端（Vite）：安裝套件並在 `vite.config.ts` 加入 `clickToHandler()` 外掛：
+3. 前端（Vite）：到前端專案的目錄安裝套件，並在 `vite.config.ts` 加入 `clickToHandler()` 外掛：
 
    ```bash
    npm install -D click-to-handler
    ```
 
    ```ts
+   import react from '@vitejs/plugin-react'
    import { clickToHandler } from 'click-to-handler/vite'
+   import { defineConfig } from 'vite'
 
    export default defineConfig({ plugins: [react(), clickToHandler()] })
    ```
@@ -96,7 +100,7 @@ CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
 - **建置時出現 NU1008：** 你的方案把套件版本集中寫在 `Directory.Packages.props`。請在那裡加上 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />`，並拿掉 `.csproj` 那一行的 `Version`。
 - **viewer / collector 尚未啟動：** 開不了 viewer 頁面，且 Vite 終端會印出一行提示找不到 collector。請到應用程式資料夾執行 `click-to-handler`。
 - **應用程式以 Release 版本或非 Development 模式執行：** Release 版本不會編譯進 click-to-handler，且預設僅在 Development 啟用，因此看不到後端 span。請改用 Debug 並設 `ASPNETCORE_ENVIRONMENT=Development`（或在 Debug 設定 `ClickToHandler:Enabled=true`）。
-- **4318 連接埠已被占用：** `click-to-handler` 會以結束碼 2 退出並說明是另一個 viewer 或其他程式占用了連接埠。請改用 `--urls http://127.0.0.1:<port>` 啟動，並同步設定後端的 `ClickToHandler:Endpoint` 與前端的 `CLICK_TO_HANDLER_COLLECTOR`（或 Vite 外掛的 `collector` 選項）。
+- **4318 連接埠已被占用：** `click-to-handler` 會以結束碼 2 退出；如果占用的是另一個 viewer，也會說明。請改用 `--urls http://127.0.0.1:<port>` 啟動，並同步設定後端的 `ClickToHandler:Endpoint` 與前端的 `CLICK_TO_HANDLER_COLLECTOR`（或 Vite 外掛的 `collector` 選項）。
 - **應用程式本身已有 OpenTelemetry sampler：** 啟動時會印出一行說明，viewer 的 **Explain -> Visibility** 也會標示，而且只會出現被取樣的請求。在 Development 改用 `AlwaysOnSampler` 即可看到每個請求。
 - **請求在點擊超過 1 秒後才發出：** 請求會顯示在「No interaction」而非該次點擊底下。請調高 `clickToHandler({ windowMs })` 或用 `trackInteraction` 包住流程。
 - **前端呼叫的 API 在另一個 origin：** 點擊和請求是一筆，API 的步驟是另一筆。請透過 Vite proxy 轉送 API，或用 `clickToHandler({ propagateTo: ['https://localhost:7042'] })` 接成同一筆；此時 API 的 CORS 設定要允許 `traceparent` header（`AllowAnyHeader()` 就可以）。沒有設定 `propagateTo` 時，送往其他電腦的請求不會被記錄。

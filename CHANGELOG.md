@@ -11,7 +11,7 @@ New since 0.1.0:
 - A failed request opens your file at the line that threw, and every line of your own code in the stack trace can be opened.
 - Automatic timing links for `XMLHttpRequest` and plain Axios alongside `fetch`, also for an API on another origin.
 - MCP server (`click-to-handler mcp`) and HTTP text API so coding agents can read recorded clicks.
-- The same steps in apps with their own OpenTelemetry tracing or `ActivitySource`, such as Aspire apps, without touching that tracing. The option `WrapperSpansBesideAppTracing` is gone.
+- The same request, endpoint, handler and database steps in apps with their own OpenTelemetry tracing or `ActivitySource`, such as Aspire apps, without touching that tracing. The option `WrapperSpansBesideAppTracing` is gone.
 - Readable names for lambdas and local functions, and fewer notes in the viewer.
 - Faster span serialization, trace analysis, and viewer rendering on large traces, with Windows and macOS support.
 

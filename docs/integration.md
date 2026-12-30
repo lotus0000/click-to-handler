@@ -21,7 +21,9 @@ When it starts, it prints two lines: the viewer address (`http://127.0.0.1:4318/
 2. Backend: add one Debug-only package reference to your ASP.NET Core `.csproj` and one call in `Program.cs` before `builder.Build()`:
 
 ```xml
-<PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+<ItemGroup>
+  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+</ItemGroup>
 ```
 
 If your solution keeps package versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />`
@@ -39,7 +41,7 @@ The NuGet package ships MSBuild targets (`buildTransitive/ClickToHandler.AspNetC
 when `ImplicitUsings` is enabled. If your project disables `ImplicitUsings`, also add `#if CLICK_TO_HANDLER` /
 `using ClickToHandler.AspNetCore;` / `#endif`.
 
-3. Frontend (Vite): install the package and add the plugin in `vite.config.ts`:
+3. Frontend (Vite): in its folder, install the package and add the plugin in `vite.config.ts`:
 
 ```bash
 npm install -D click-to-handler
@@ -141,8 +143,8 @@ hand, and an app that registers its own `ActivitySource`.
   **Explain -> Visibility** in the viewer say so. To see every request, sample everything in Development, for example with
   `AlwaysOnSampler`.
 - **If your tracing leaves them out, you see all of them.** click-to-handler then records them for itself. It needs the log
-  category `Microsoft.AspNetCore.Hosting.Diagnostics` for that; if that is switched off, a warning at start-up tells you
-  what to add.
+  category `Microsoft.AspNetCore.Hosting.Diagnostics` for that. If that is switched off, the viewer stays empty, and a
+  warning at start-up tells you to add `AddAspNetCoreInstrumentation()`.
 - **Database calls are shown even if you do not trace Npgsql.** click-to-handler then records them for itself, except the
   opening of a connection. If you do trace Npgsql, your sampler decides about these calls too.
 - **Calls to other services are shown if your app traces them**, with `AddHttpClientInstrumentation()`. The Aspire templates
@@ -265,7 +267,7 @@ Run `click-to-handler` inside your app's folder with no options, or pass flags a
 | `--version` | none | Print the version and exit. |
 
 - **Port already in use:** if port 4318 is taken (for example by another viewer started by a coding agent, or another OpenTelemetry collector), `click-to-handler`
-  exits with code 2 and prints a message showing what is listening there and how to pass `--urls http://127.0.0.1:<port>`. Set `ClickToHandler:Endpoint` on the
+  exits with code 2, says whether it is another viewer, and tells you to pass `--urls http://127.0.0.1:<port>`. Set `ClickToHandler:Endpoint` on the
   backend and `CLICK_TO_HANDLER_COLLECTOR` (or `collector` in `clickToHandler(...)`) on the frontend to match.
 - **Per-user .NET install** (`~/.dotnet`): the `click-to-handler` tool needs `DOTNET_ROOT=$HOME/.dotnet` to find the runtime.
 - **Windows:** `.cmd` / `.bat` launchers run through `cmd.exe`, so click-to-handler refuses to launch them when a source
@@ -277,12 +279,19 @@ Run `click-to-handler` inside your app's folder with no options, or pass flags a
 
 ### Using local or GitHub Release packages instead of nuget.org / npmjs.com
 
-If you prefer offline packages or a local checkout:
+Download the `.nupkg` and `.tgz` files of a [release](https://github.com/lotus0000/click-to-handler/releases) into one
+folder, or make them yourself: `scripts/pack-local.sh` in this repository writes them to `artifacts/nuget` and
+`artifacts/npm`. Then use that folder instead of the registries:
 
 ```bash
-# in the click-to-handler repo
-scripts/pack-local.sh
+# the viewer
+dotnet tool install -g ClickToHandler --add-source /path/to/the/nupkg-files
+
+# the backend package: NuGet looks into this folder too from now on
+dotnet nuget add source /path/to/the/nupkg-files --name click-to-handler-local
+
+# in the folder of your frontend
+npm install -D /path/to/the/click-to-handler-0.2.0.tgz
 ```
 
-Add `artifacts/nuget` to your `nuget.config`, install the tool with `--add-source /path/to/click-to-handler/artifacts/nuget`,
-and install the frontend tarball with `npm install -D /path/to/click-to-handler/artifacts/npm/click-to-handler-<version>.tgz`.
+The line in your `.csproj` stays as in the quick start. `dotnet nuget remove source click-to-handler-local` undoes the second step.

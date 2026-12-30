@@ -15,7 +15,7 @@ It is a local development tool. Release builds of your app contain none of it.
 
 ## Quick start
 
-You need the .NET 10 SDK or newer, a web project targeting .NET 10 or newer, and a frontend that uses Vite 6 or newer.
+You need the .NET 10 SDK or newer, a web project targeting .NET 10 or newer, and a frontend that uses Vite 6 or newer (with Node 20 or newer).
 
 **1. Start the viewer** in the folder of your repository:
 
@@ -29,7 +29,9 @@ Leave the viewer running and use a second terminal for the next steps. Without i
 **2. Add the package to your web project**, for Debug builds only:
 
 ```xml
-<PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+<ItemGroup>
+  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+</ItemGroup>
 ```
 
 (If your solution keeps versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />` there and leave `Version` out here.)
@@ -42,7 +44,7 @@ builder.AddClickToHandler();
 #endif
 ```
 
-**3. Add the plugin to Vite:**
+**3. Add the plugin to Vite**, in the folder of your frontend:
 
 ```bash
 npm install -D click-to-handler
@@ -50,7 +52,9 @@ npm install -D click-to-handler
 
 ```ts
 // vite.config.ts
+import react from '@vitejs/plugin-react'
 import { clickToHandler } from 'click-to-handler/vite'
+import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react(), clickToHandler()],
@@ -102,7 +106,7 @@ This needs the .NET 10 SDK, Node 22.12 or newer, and Docker for the shop's Postg
 | The endpoint, with your handler's source | ASP.NET Core, for Minimal APIs and controllers | none |
 | The handler alone, without binding and filters | controllers: automatic. Minimal APIs: `.WithClickToHandlerSpan()` | [one call inside `#if`](docs/integration.md#optional-handler-spans-for-minimal-apis) |
 | Database calls | PostgreSQL through Npgsql, also below EF Core and Dapper | none |
-| Calls to other services | `HttpClient` | none |
+| Calls to other services | `HttpClient` | none; beside your own OpenTelemetry, `AddHttpClientInstrumentation()` there |
 | The exception, and your file at the line that threw it | the stack trace of .NET | none |
 
 **Nothing is guessed.** The viewer shows only what was recorded, and says so where something is missing. One link rests on timing: a request that starts within a second after a click is joined to that click and marked "linked by timing". Use [`trackInteraction`](docs/integration.md) where you need certainty.
@@ -113,7 +117,7 @@ This needs the .NET 10 SDK, Node 22.12 or newer, and Docker for the shop's Postg
 - **Nothing leaves your computer.** The viewer listens on 127.0.0.1 only and loads nothing from the internet. If you connect a coding agent, what it reads goes to the model you use.
 - **No SQL text, parameters, headers or bodies are recorded.** A database call shows as `UPDATE products`. Exception messages and stack traces are shown.
 - **It costs less than 0.1 ms per request** in [our benchmark](benchmarks/README.md). When the viewer is not running, your app works as before.
-- **It works beside your own OpenTelemetry**, for example in Aspire apps. Your traces stay as they are, and you see the requests that your sampler records.
+- **It works beside your own OpenTelemetry**, for example in Aspire apps. Your traces stay as they are. If they include ASP.NET Core requests, your sampler decides which ones you see here too.
 - **It is quick to remove.** Undo the three edits, then run `npm uninstall click-to-handler` and `dotnet tool uninstall -g ClickToHandler`. If you connected Claude Code, also `claude mcp remove click-to-handler`.
 
 ## What it does not do yet

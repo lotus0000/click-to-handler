@@ -11,7 +11,9 @@ Development-only ASP.NET Core integration for [click-to-handler](https://github.
 In your `.csproj` (Debug only):
 
 ```xml
-<PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+<ItemGroup>
+  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+</ItemGroup>
 ```
 
 If your solution keeps versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />` there and leave `Version` out of the line above.

@@ -119,7 +119,7 @@ traces to the same address (`ClickToHandler:Endpoint` in [integration.md](integr
 - "I clicked Create Order and it failed. Why?" The agent reads the newest click.
 - "Why is the order list so slow?" It sees the duration of each step, and a query that runs in a loop as one line with its
   count.
-- "I am going to click Save now, tell me what it does." It waits up to 60 seconds for the click.
+- "I am going to click Save now, tell me what it does." It waits 30 seconds for the click, or up to 60 if you ask for longer.
 
 ## Agents without MCP
 

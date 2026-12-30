@@ -13,17 +13,17 @@ const csproj = read('tests/new-app/api/NewApp.Api.csproj')
 const pkgLine = csproj.match(/<PackageReference\s+Include="ClickToHandler\.AspNetCore"[^>]*\/>/)?.[0]?.replace('$(ClickToHandlerVersion)', version)
 const progBlock = read('tests/new-app/api/Program.cs').match(/#if CLICK_TO_HANDLER[\s\S]*?#endif/)?.[0]
 const vite = read('tests/new-app/web/vite.config.ts')
-const viteImport = vite.match(/import\s*\{[^}]*clickToHandler[^}]*\}\s*from\s*'click-to-handler\/vite'/)?.[0]
+const viteImports = vite.match(/^import .*(\nimport .*)*/m)?.[0]
 const vitePlugins = vite.match(/plugins:\s*\[[^\]]*clickToHandler\(\)[^\]]*\],?/)?.[0]
 
 const errors = []
-if (!pkgLine || !progBlock || !viteImport || !vitePlugins) {
+if (!pkgLine || !progBlock || !viteImports || !vitePlugins) {
   errors.push('tests/new-app is missing an expected quick-start snippet')
 }
 
 for (const rel of ['README.md', 'README.zh-TW.md']) {
   const text = read(rel)
-  for (const [label, snippet] of [['csproj line', pkgLine], ['Program.cs block', progBlock], ['Vite import', viteImport], ['Vite plugins line', vitePlugins]]) {
+  for (const [label, snippet] of [['csproj line', pkgLine], ['Program.cs block', progBlock], ['Vite imports', viteImports], ['Vite plugins line', vitePlugins]]) {
     if (snippet && !text.includes(snippet)) errors.push(`${rel}: missing ${label} from tests/new-app (${snippet.replace(/\n/g, ' / ')})`)
   }
 }
