@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
 # Proves a brand-new app following the documentation works end-to-end from the locally packed NuGet + npm packages.
 set -euo pipefail
-root="$(cd "$(dirname "$0")/../.." && pwd)"
-export DOTNET_ROOT="${DOTNET_ROOT:-$(dirname "$(readlink -f "$(command -v dotnet)")")}"
+native_path() {
+  if command -v cygpath > /dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
+}
+root="$(native_path "$(cd "$(dirname "$0")/../.." && pwd)")"
+if [ -z "${DOTNET_ROOT:-}" ]; then
+  dotnet_dir="$(dirname "$(readlink -f "$(command -v dotnet)")")"
+  export DOTNET_ROOT="$(native_path "$dotnet_dir")"
+fi
 
-work="$(mktemp -d)"
+work="$(native_path "$(mktemp -d)")"
 pids=()
 cleanup() {
   for p in "${pids[@]:-}"; do
@@ -17,11 +23,13 @@ cleanup() {
       wait "$p" 2>/dev/null || true
     fi
   done
-  rm -rf "$work"
+  rm -rf "$work" 2>/dev/null || true
 }
 trap cleanup EXIT
 
-"$root/scripts/pack-local.sh" > /dev/null
+if [ "${CLICK_TO_HANDLER_SKIP_PACK:-0}" != "1" ]; then
+  "$root/scripts/pack-local.sh" > /dev/null
+fi
 version="$("$root/scripts/check-version.sh" --print)"
 
 # Ensure tests/e2e has Playwright installed so we reuse its @playwright/test & chrome-headless-shell.
@@ -59,13 +67,14 @@ dotnet build "$work/app/api/NewApp.Api.csproj" -c Debug --nologo -v q > /dev/nul
   cd "$work/app/web"
   npm install --no-audit --no-fund --silent
   npm install --no-audit --no-fund --silent --save-dev "$root/artifacts/npm/click-to-handler-$version.tgz"
+  rm -rf node_modules/.vite
 )
 
 read -r collector_port api_port web_port < <(node -e '
 const net = require("node:net");
 const alloc = () => new Promise(res => {
   const s = net.createServer();
-  s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); });
+  s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(String(p))); });
 });
 Promise.all([alloc(), alloc(), alloc()]).then(ps => console.log(ps.join(" ")));
 ')
@@ -112,3 +121,10 @@ if ! node "$root/tests/new-app/verify.mjs" "http://127.0.0.1:$web_port/" "http:/
   echo "--- web.log ---" >&2; cat "$work/web.log" >&2 || true
   exit 1
 fi
+
+if grep -qE "optimized:.*click-to-handler/runtime" "$work/web.log"; then
+  echo "FAIL  Vite lazily optimized click-to-handler/runtime on first page load:" >&2
+  cat "$work/web.log" >&2
+  exit 1
+fi
+echo "PASS  Vite pre-bundled click-to-handler/runtime with no first-load reload"

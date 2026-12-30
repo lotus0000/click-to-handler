@@ -13,7 +13,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"$root/scripts/pack-local.sh" > /dev/null
+if [ "${CLICK_TO_HANDLER_SKIP_PACK:-0}" != "1" ]; then
+  "$root/scripts/pack-local.sh" > /dev/null
+fi
 version="$("$root/scripts/check-version.sh" --print)"
 export NUGET_PACKAGES="$work/packages"
 # dotnet tools find the runtime through DOTNET_ROOT when .NET is a per-user install (e.g. ~/.dotnet).
@@ -24,7 +26,7 @@ fi
 dotnet tool install ClickToHandler --version "$version" --tool-path "$work/tool" --add-source "$root/artifacts/nuget" > /dev/null
 
 free_port() {
-  node -e 'import("node:net").then((n) => { const s = n.createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); }); })'
+  node -e 'import("node:net").then((n) => { const s = n.createServer(); s.listen(0, "127.0.0.1", () => { console.log(String(s.address().port)); s.close(); }); })'
 }
 
 port=$(free_port)
@@ -44,6 +46,8 @@ set +e; "$work/tool/click-to-handler" --help > "$work/help.log" 2>&1; help_rc=$?
 check "--help exits 0 and documents options"   '[ "$help_rc" = 0 ] && grep -q -- "--urls" "$work/help.log" && grep -q -- "--source-root" "$work/help.log"'
 set +e; "$work/tool/click-to-handler" --version > "$work/version.log" 2>&1; ver_rc=$?; set -e
 check "--version exits 0 and prints version"   '[ "$ver_rc" = 0 ] && grep -q "$version" "$work/version.log"'
+set +e; "$work/tool/click-to-handler" --port 5000 > "$work/unknown.log" 2>&1; unk_rc=$?; set -e
+check "unknown option exits 2 with guidance"   '[ "$unk_rc" = 2 ] && grep -q "unknown option '\''--port'\''" "$work/unknown.log" && grep -q -- "--help" "$work/unknown.log"'
 set +e; "$work/tool/click-to-handler" --urls "http://0.0.0.0:$port" > "$work/refuse.log" 2>&1; refused=$?; set -e
 check "tool refuses a non-loopback address with exit code 2"  '[ "$refused" = 2 ] && grep -q "^click-to-handler: .*loopback" "$work/refuse.log"'
 check "the refusal is a message, not a crash"                 '! grep -q "Unhandled exception" "$work/refuse.log"'

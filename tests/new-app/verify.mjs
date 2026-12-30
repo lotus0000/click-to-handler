@@ -47,8 +47,7 @@ try {
           kinds.has('interaction') &&
           kinds.has('browser-request') &&
           kinds.has('server') &&
-          kinds.has('endpoint') &&
-          kinds.has('handler')
+          kinds.has('endpoint')
         ) {
           matched = { summary, nodes }
           break
@@ -60,31 +59,29 @@ try {
 
   assert.ok(
     matched,
-    `Expected one trace with interaction, browser-request, server, endpoint, and handler; traces: ${JSON.stringify(lastSummaries)}`,
+    `Expected one trace with interaction, browser-request, server, and endpoint; traces: ${JSON.stringify(lastSummaries)}`,
   )
 
   const interaction = matched.nodes.find(n => n.kind === 'interaction')
   const request = matched.nodes.find(n => n.kind === 'browser-request')
   const endpoint = matched.nodes.find(n => n.kind === 'endpoint')
-  const handler = matched.nodes.find(n => n.kind === 'handler')
 
   assert.ok(interaction.span.name.includes('Say Hello'), `Unexpected interaction name: ${interaction.span.name}`)
   assert.ok(request.span.name.includes('/api/greet'), `Unexpected request name: ${request.span.name}`)
-  assert.ok(endpoint, 'Missing endpoint span')
-  assert.ok(handler.code?.function?.includes('Greet'), `Unexpected handler function: ${handler.code?.function}`)
+  assert.ok(endpoint.code?.function?.includes('Greet'), `Expected endpoint code.function to name Greet, got: ${endpoint.code?.function}`)
 
-  // Also verify source lookup works with zero-option default source root.
+  // Verify /api/source returns Greet's source with zero-option default source root.
   const srcUrl =
-    `${collectorUrl}/api/source?assembly=${encodeURIComponent(handler.code.assemblyPath)}` +
-    `&token=${handler.code.token}&mvid=${encodeURIComponent(handler.code.mvid)}`
+    `${collectorUrl}/api/source?assembly=${encodeURIComponent(endpoint.code.assembly)}` +
+    `&token=${endpoint.code.token}&mvid=${encodeURIComponent(endpoint.code.mvid)}`
   const srcRes = await fetch(srcUrl)
   assert.equal(srcRes.status, 200, `Expected 200 from api/source, got ${srcRes.status}`)
   const src = await srcRes.json()
-  assert.equal(src.status, 'ok', `Expected source status ok, got ${JSON.stringify(src)}`)
-  assert.ok(src.text.includes('static IResult Greet()'), 'Handler source did not contain Greet()')
+  assert.equal(src.location?.found, true, `Expected source found=true, got ${JSON.stringify(src)}`)
+  assert.ok(src.text.includes('static IResult Greet()'), 'Endpoint source did not contain Greet()')
 
   console.log(
-    `PASS  new-app trace ${matched.summary.traceId}: interaction("${interaction.span.name}") -> request("${request.span.name}") -> endpoint -> handler("${handler.code.function}") + source`,
+    `PASS  new-app trace ${matched.summary.traceId}: interaction("${interaction.span.name}") -> request("${request.span.name}") -> endpoint("${endpoint.code.function}") + source`,
   )
 } finally {
   await browser.close()

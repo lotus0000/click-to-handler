@@ -11,10 +11,11 @@ step "click-to-handler";        (cd src/web && npm ci --silent && npx vitest run
 step "viewer";                (cd src/viewer && npm ci --silent && npx vitest run && npx tsc -p tsconfig.json --noEmit)
 step "sample web app";        (cd samples/MinimalApiSample.Web && npm ci --silent && npx vitest run && npx tsc -p tsconfig.json --noEmit)
 step ".NET tests";            dotnet test
-step "release builds";        scripts/verify-release.sh
-step "packed tool";           scripts/verify-tool.sh
+step "pack packages";         scripts/pack-local.sh
+step "release builds";        CLICK_TO_HANDLER_SKIP_PACK=1 scripts/verify-release.sh
+step "packed tool";           CLICK_TO_HANDLER_SKIP_PACK=1 scripts/verify-tool.sh
 step "third-party notices";   node scripts/generate-third-party-notices.mjs --check
-step "new app";               tests/new-app/run.sh
+step "new app";               CLICK_TO_HANDLER_SKIP_PACK=1 tests/new-app/run.sh
 step "demo starts and stops"; COLLECTOR_PORT=24318 API_PORT=25180 WEB_PORT=25181 DB_PORT=55435 scripts/demo.sh --check
 step "end to end";            tests/e2e/run.sh
 printf '\nAll checks passed.\n'

@@ -9,7 +9,9 @@ root="$(native_path "$(cd "$(dirname "$0")/.." && pwd)")"
 work="$(native_path "$(mktemp -d)")"
 trap 'rm -rf "$work" 2>/dev/null || true' EXIT
 
-"$root/scripts/pack-local.sh" > /dev/null
+if [ "${CLICK_TO_HANDLER_SKIP_PACK:-0}" != "1" ]; then
+  "$root/scripts/pack-local.sh" > /dev/null
+fi
 version="$("$root/scripts/check-version.sh" --print)"
 export NUGET_PACKAGES="$work/packages"   # never reuse a stale cached package
 
