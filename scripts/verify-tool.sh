@@ -55,6 +55,10 @@ curl -sf "http://127.0.0.1:$port/" > "$work/index.html" || true
 asset=$(grep -o 'assets/[^"]*\.js' "$work/index.html" | head -1 || true)
 check "tool serves the built viewer"            'grep -q "<div id=\"root\">" "$work/index.html"'
 check "viewer assets load relative to the page" '[ -n "$asset" ] && curl -sf "http://127.0.0.1:$port/$asset" > /dev/null'
+check "the package contains server.json with the tool's version" \
+  'unzip -p "$root/artifacts/nuget/ClickToHandler.$version.nupkg" .mcp/server.json | grep -q "\"version\": \"$version\""'
+check "an agent can talk to the installed tool over MCP" \
+  'node "$root/scripts/verify-mcp.mjs" "$work/tool/click-to-handler" "$version" "$(free_port)"'
 
 port2=$(free_port)
 "$work/tool/click-to-handler" --urls "http://127.0.0.1:$port2" --public-url "http://127.0.0.1:$port2/absproxy/$port2/" > "$work/run2.log" 2>&1 &

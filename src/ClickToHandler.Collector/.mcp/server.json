@@ -1,0 +1,31 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.lotus0000/click-to-handler",
+  "title": "click-to-handler",
+  "description": "See what a click did in your ASP.NET Core and React app: handler, file, line, database, exception.",
+  "version": "0.2.0",
+  "repository": {
+    "url": "https://github.com/lotus0000/click-to-handler",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "nuget",
+      "registryBaseUrl": "https://api.nuget.org/v3/index.json",
+      "identifier": "ClickToHandler",
+      "version": "0.2.0",
+      "runtimeHint": "dnx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp",
+          "description": "Runs the MCP server instead of the viewer alone."
+        }
+      ],
+      "environmentVariables": []
+    }
+  ]
+}

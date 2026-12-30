@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks that Directory.Build.props and src/web/package.json declare the exact same version.
+# Checks that Directory.Build.props, src/web/package.json and the MCP server.json declare the exact same version.
 # Usage:
 #   scripts/check-version.sh              # checks sync and prints PASS
 #   scripts/check-version.sh --print      # checks sync and prints just the version
@@ -42,6 +42,15 @@ if (!npmVersion) {
 if (dotnetVersion !== npmVersion) {
   console.error(`FAIL  version mismatch: Directory.Build.props has "${dotnetVersion}" but src/web/package.json has "${npmVersion}"`)
   process.exit(1)
+}
+const serverJson = 'src/ClickToHandler.Collector/.mcp/server.json'
+const server = JSON.parse(fs.readFileSync(path.join(root, serverJson), 'utf8'))
+const mcpVersions = [['version', server.version], ...server.packages.map((p, i) => [`packages[${i}].version`, p.version])]
+for (const [field, value] of mcpVersions) {
+  if (value !== dotnetVersion) {
+    console.error(`FAIL  version mismatch: Directory.Build.props has "${dotnetVersion}" but ${field} in ${serverJson} is "${value}"`)
+    process.exit(1)
+  }
 }
 if (expectedTag) {
   const tagVersion = expectedTag.startsWith('v') ? expectedTag.slice(1) : expectedTag
