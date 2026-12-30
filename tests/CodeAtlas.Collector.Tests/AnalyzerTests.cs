@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 using CodeAtlas.Collector.Analysis;
+using CodeAtlas.Collector.Api;
 using CodeAtlas.Collector.Store;
 using CodeAtlas.Collector.Tests.Support;
 using SpanKind = OpenTelemetry.Proto.Trace.V1.Span.Types.SpanKind;
@@ -155,6 +157,27 @@ public class AnalyzerTests
 
         Assert.Equal("app", TraceAnalyzer.Summarize(T, withSampling.Get(T)!).Sampling);
         Assert.Equal("unknown", TraceAnalyzer.Summarize(T, spans).Sampling);
+    }
+
+    /// <summary>
+    /// A Windows pool thread has 1.5 MB of stack, too little to write 2,000 nested levels. This one has less on every
+    /// system, so a missing fix ends the test run with "Stack overflow" everywhere and not only on Windows.
+    /// </summary>
+    [Fact]
+    public void A_2000_level_trace_is_written_on_a_thread_with_a_small_stack()
+    {
+        var store = new TraceStore(new StoreLimits());
+        store.Add(TestOtlp.Request("api", "s", Enumerable.Range(1, 2000).Select(i =>
+            TestOtlp.Span(T, TestOtlp.SpanId(i), i == 1 ? null : TestOtlp.SpanId(i - 1), $"s{i}", SpanKind.Internal, i, 3000))));
+        var view = TraceAnalyzer.Analyze(T, store.Get(T)!, false, Later);
+        var options = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, MaxDepth = 2000 * 2 + 64 };
+        byte[] json = [];
+
+        var small = new Thread(() => json = TraceEndpoints.ToJson(view, 2000, options), maxStackSize: 512 * 1024);
+        small.Start();
+        small.Join();
+
+        Assert.Contains("\"s2000\"", Encoding.UTF8.GetString(json));
     }
 
     [Fact]
