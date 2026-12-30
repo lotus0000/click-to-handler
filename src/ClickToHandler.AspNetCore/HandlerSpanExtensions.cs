@@ -20,7 +20,7 @@ public static class HandlerSpanExtensions
             if (runtime is null) return next;
             var method = factory.MethodInfo;
             var identity = MethodIdentity.For(method);
-            var spanName = identity?.HandlerSpanName ?? $"handler {method.DeclaringType?.Name}.{method.Name}";
+            var spanName = identity?.HandlerSpanName ?? $"handler {MethodIdentity.ReadableNames(method.DeclaringType?.FullName ?? method.DeclaringType?.Name, method.Name).Short}";
             return async context =>
             {
                 if (!runtime.WrapperSpansEnabled) return await next(context);
