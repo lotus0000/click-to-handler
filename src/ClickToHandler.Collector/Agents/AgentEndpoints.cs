@@ -44,7 +44,7 @@ internal static class AgentEndpoints
             var errorsOnly = errors is "true" or "True" or "1";
             var all = Newest();
             if (all.Count == 0) return Text(NothingYet);
-            var found = all.Where(t => !errorsOnly || t.HasError || t.StatusCode >= 500).Select(t => (Summary: t, Spans: SpansFor(t)))
+            var found = all.Where(t => !errorsOnly || t.HasError).Select(t => (Summary: t, Spans: SpansFor(t)))
                 .Where(t => TraceText.Matches(t.Summary, t.Spans, contains)).Take(wanted).ToList();
             return Text(found.Count > 0
                 ? TraceText.List(found, Context(request))

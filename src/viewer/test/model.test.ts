@@ -96,6 +96,8 @@ describe('tree', () => {
     expect(byKind('browser-request').slow).toBe(true)
     expect(byKind('database').slow).toBe(false)
     expect(isError(byKind('handler').node)).toBe(true)
+    const okWithException = { ...byKind('database').node, span: { ...byKind('database').node.span, events: [{ name: 'exception', timeUnixNano: '0', attributes: {} }] } }
+    expect(isError(okWithException)).toBe(false)
   })
 
   it('indexes nodes and parents, finds nodes, and picks a sensible default selection', () => {

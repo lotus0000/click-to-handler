@@ -174,6 +174,108 @@ public class TraceTextTests
     }
 
     [Fact]
+    public void A_handled_child_failure_does_not_hide_a_later_server_500_or_handler_message()
+    {
+        var t = new AgentTrace();
+        var server = t.Server(t.Request(t.Click(), 500), 500);
+        var handler = t.Handler(t.Endpoint(server));
+        t.Fail(t.Database(handler, "INSERT audit"), "Npgsql.PostgresException", "42P01: no such table");
+        t.Fail(server, message: "HTTP 500");
+
+        var text = Text(t);
+        Assert.Contains("A step failed inside handler OrderEndpoints.CreateOrder, src/Shop/OrderEndpoints.cs:42. The handler itself did not fail.", text);
+        Assert.Contains("FAILED in server POST /api/orders → 500\n  No exception was recorded.", text);
+
+        var t2 = new AgentTrace();
+        var handler2 = t2.Handler(t2.Endpoint(t2.Server(t2.Request(t2.Click(), 500), 500)));
+        t2.Fail(t2.Database(handler2, "INSERT audit"), "Npgsql.PostgresException", "42P01: no such table");
+        t2.Fail(handler2, message: "Quota exceeded");
+
+        Assert.Contains("\"Quota exceeded\"", Text(t2));
+    }
+
+    [Fact]
+    public void An_exception_on_a_non_failed_step_is_not_called_failed()
+    {
+        var t = new AgentTrace();
+        var handler = t.Handler(t.Endpoint(t.Server(t.Request(t.Click(), 200), 200)));
+        var span = t.Find(handler);
+        span.Status = new OpenTelemetry.Proto.Trace.V1.Status { Code = OpenTelemetry.Proto.Trace.V1.Status.Types.StatusCode.Ok };
+        span.Events.Add(new OpenTelemetry.Proto.Trace.V1.Span.Types.Event
+        {
+            Name = "exception",
+            Attributes = { TestOtlp.Kv("exception.type", "System.InvalidOperationException"), TestOtlp.Kv("exception.message", "Cache miss") },
+        });
+        var view = t.View();
+        var list = TraceText.List([(view.Summary, t.Records())], AgentTrace.Context);
+        var text = TraceText.Trace(view, AgentTrace.Context);
+
+        Assert.False(view.Summary.HasError);
+        Assert.DoesNotContain(", failed", list);
+        Assert.Contains("An exception was recorded in handler OrderEndpoints.CreateOrder, src/Shop/OrderEndpoints.cs:42. The step itself did not fail.\n  InvalidOperationException: \"Cache miss\"", text);
+        Assert.DoesNotContain("FAILED", text);
+        Assert.DoesNotContain("handler OrderEndpoints.CreateOrder, 52 ms, failed", text);
+    }
+
+    [Fact]
+    public void Multiple_exceptions_on_one_span_are_all_reported()
+    {
+        var t = new AgentTrace();
+        var handler = t.Handler(t.Server(t.Request(t.Click(), 500), 500));
+        t.Fail(t.Database(handler, "SELECT products"), "System.TimeoutException", "DB timed out");
+        var span = t.Find(handler);
+        span.Status = new OpenTelemetry.Proto.Trace.V1.Status { Code = OpenTelemetry.Proto.Trace.V1.Status.Types.StatusCode.Error };
+        span.Events.Add(new OpenTelemetry.Proto.Trace.V1.Span.Types.Event
+        {
+            Name = "exception",
+            Attributes = { TestOtlp.Kv("exception.type", "System.InvalidOperationException"), TestOtlp.Kv("exception.message", "Fallback failed") },
+        });
+        span.Events.Add(new OpenTelemetry.Proto.Trace.V1.Span.Types.Event
+        {
+            Name = "exception",
+            Attributes = { TestOtlp.Kv("exception.type", "System.TimeoutException"), TestOtlp.Kv("exception.message", "DB timed out") },
+        });
+
+        Assert.Contains("InvalidOperationException: \"Fallback failed\"", Text(t));
+    }
+
+    [Fact]
+    public void Endpoint_failures_keep_routing_caveats_and_note_handlers_that_succeeded()
+    {
+        var t = new AgentTrace();
+        var server = t.Server(t.Request(t.Click(), 500), 500);
+        var endpoint = t.Endpoint(server);
+        t.Handler(endpoint);
+        t.Fail(endpoint, "System.Text.Json.JsonException", "Cycle detected");
+        t.Fail(server, message: "HTTP 500");
+
+        Assert.Contains("FAILED in endpoint POST /api/orders, src/Shop/OrderEndpoints.cs:42\n  JsonException: \"Cycle detected\"\n  handler OrderEndpoints.CreateOrder, src/Shop/OrderEndpoints.cs:42, ran and did not fail.", Text(t));
+
+        var t2 = new AgentTrace();
+        var ep2 = t2.Endpoint(t2.Server(t2.Request(t2.Click(), 403), 403));
+        t2.Fail(t2.Database(ep2, "SELECT roles"), "Npgsql.PostgresException", "permission denied");
+
+        Assert.Contains("A step failed inside endpoint POST /api/orders, src/Shop/OrderEndpoints.cs:42. The endpoint itself did not fail. Routed to Shop.OrderEndpoints.CreateOrder; whether it ran is not recorded.", Text(t2));
+    }
+
+    [Fact]
+    public void Same_exception_in_two_services_reports_both_services()
+    {
+        var t = new AgentTrace();
+        var handler = t.Handler(t.Endpoint(t.Server(t.Request(t.Click(), 500), 500)));
+        var call = t.Outgoing(handler, 500);
+        var remote = t.Handler(t.Server(call, 500, "stock", "/api/check"), "stock", "Warehouse.StockApi.Check");
+        t.Fail(remote, "System.InvalidOperationException", "Out of stock: MON-27");
+        t.Fail(call, message: "500");
+        t.Fail(handler, "System.InvalidOperationException", "Out of stock: MON-27", AgentTrace.Stack);
+
+        var text = Text(t);
+        Assert.Contains("FAILED in handler StockApi.Check, /other/Stock.cs:42", text);
+        Assert.Contains("FAILED in handler OrderEndpoints.CreateOrder, src/Shop/OrderEndpoints.cs:42", text);
+        Assert.Contains("at OrderService.CreateAsync, src/Shop/OrderService.cs:30", text);
+    }
+
+    [Fact]
     public void Inner_exceptions_are_named()
     {
         var t = new AgentTrace();
