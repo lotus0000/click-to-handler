@@ -16,7 +16,7 @@ internal sealed class ActionSpanFilter(ClickToHandlerRuntime runtime) : IAsyncAc
         }
         var method = (context.ActionDescriptor as ControllerActionDescriptor)?.MethodInfo;
         var identity = MethodIdentity.For(method);
-        var spanName = identity?.ActionSpanName ?? $"action {method?.DeclaringType?.Name}.{method?.Name}";
+        var spanName = identity?.ActionSpanName ?? $"action {MethodIdentity.ReadableNames(method?.DeclaringType?.FullName ?? method?.DeclaringType?.Name, method?.Name).Short}";
         using var activity = ClickToHandlerDiagnostics.Source.StartActivity(spanName);
         activity?.SetTag("click_to_handler.component", "action");
         MethodIdentity.Tag(activity, identity, Evidence.Executed);

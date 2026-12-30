@@ -114,7 +114,9 @@ public class EndpointSpanTests
 
         var endpoint = One(await app.Sink.WaitForTraceAsync(traceId), "endpoint");
         Assert.Equal((long)lambda.MetadataToken, endpoint.Attr("click_to_handler.code.token"));
-        Assert.Contains("<", (string)endpoint.Attr("click_to_handler.code.function")!);
+        Assert.Equal(
+            "ClickToHandler.AspNetCore.Tests.EndpointSpanTests.StartAsync (lambda)",
+            endpoint.Attr("click_to_handler.code.function"));
     }
 
     [Fact]
