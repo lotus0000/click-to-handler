@@ -294,4 +294,19 @@ public sealed class SourceMapTests : IDisposable
         Assert.True(location.Found, location.Reason);
         Assert.Equal("app/Fixture.cs", location.RelativePath);
     }
+
+    [Fact]
+    public void ResolveWithText_matches_ReadAllText_for_bom_and_crlf_and_reuses_parsed_syntax_for_different_methods()
+    {
+        var other = FixtureAssembly.Build(Path.Combine(_root, "crlf-text"), FixtureAssembly.FixtureText, crlf: true, bom: true, assemblyName: "CrlfText");
+
+        var (firstLoc, firstText) = _map.ResolveWithText(other.DllPath, other.Mvid, other.Token("Fixture.Orders", "Count", "Int32"));
+        var (secondLoc, secondText) = _map.ResolveWithText(other.DllPath, other.Mvid, other.Token("Fixture.Orders", "Count", "String"));
+
+        Assert.True(firstLoc.Found, firstLoc.Reason);
+        Assert.True(secondLoc.Found, secondLoc.Reason);
+        Assert.NotEqual(firstLoc.NavigationLine, secondLoc.NavigationLine);
+        Assert.Equal(File.ReadAllText(other.SourcePath), firstText);
+        Assert.Same(firstText, secondText);
+    }
 }

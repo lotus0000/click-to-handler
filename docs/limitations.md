@@ -43,10 +43,8 @@ is unchanged; the host stop flushes queued spans.
 
 | Issue | Impact | Safe to defer? |
 |---|---|---|
-| `api/source` re-reads the file for display instead of returning the bytes it verified. | If the file is saved during a lookup, the text shown may not match the verified lines. | Yes (rare timing) |
 | The PDB path recorded in an assembly is not checked against the source roots before it is read. | A crafted DLL already inside a root could make the collector read (not return) a PDB elsewhere, or hang on a FIFO. | Yes (needs a hostile file inside your own source root) |
 | Source-root matching is case-sensitive. | On Windows/macOS a casing or drive-letter difference between the PDB path and `--source-root` gives a false "outside the roots" refusal. | Yes on Linux; **fix before Windows use** |
-| Roslyn parses the file on every lookup (no per-hash cache). | Slower source panel on large files. | Yes |
 | Deterministic builds (PathMap `/_/…`) are refused as "outside the source roots" without a hint. | Confusing message. | Yes |
 | Port already in use (4318 is the standard OTLP port, e.g. Jaeger) ends with an exception dump instead of a hint to use `--urls`. | Confusing start-up failure. | Yes |
 | After a non-zero editor exit, stderr is read without a timeout. | A grandchild process holding the pipe could hang that one request. | Yes |

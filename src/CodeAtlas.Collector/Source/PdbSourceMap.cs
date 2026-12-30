@@ -5,6 +5,7 @@ using System.Security.Cryptography;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using Microsoft.CodeAnalysis.Text;
 
 namespace CodeAtlas.Collector.Source;
 
@@ -22,12 +23,18 @@ public sealed record SourceLocation(
 /// </summary>
 public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
 {
+    private const int MaxCachedSyntaxTrees = 64;
     private static readonly Guid Sha256 = new("8829d00f-11b8-4213-878b-770e8597ac16");
     private static readonly Guid Sha1 = new("ff1816ec-aa5e-4d10-87f7-6f4963833460");
     private static readonly StringComparison PathComparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+
     private readonly Dictionary<string, (DateTime WrittenAt, Loaded? Value)> _cache = new();
+    private readonly Dictionary<string, ParsedSource> _syntaxCache = new(StringComparer.Ordinal);
+    private readonly Queue<string> _syntaxOrder = new();
     private readonly Lock _lock = new();
     private readonly string[] _roots = roots.Select(r => RealPath(r).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar).ToArray();
+
+    private sealed record ParsedSource(SourceText Text, SyntaxNode Root, string DisplayText);
 
     private sealed record Loaded(Guid Mvid, int MethodCount, PEReader Pe, MetadataReaderProvider Pdb, Dictionary<int, MethodDefinitionHandle> MoveNextByKickoff) : IDisposable
     {
@@ -38,12 +45,27 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
         }
     }
 
-    public bool IsAllowed(string path)
+    public bool IsAllowed(string path) => TryMatchRoot(path, out _, out _);
+
+    private bool TryMatchRoot(string path, out string realPath, out string matchedRoot)
     {
-        string real;
-        try { real = RealPath(path); }
-        catch (Exception) { return false; }
-        return _roots.Any(root => real.StartsWith(root, PathComparison));
+        try { realPath = RealPath(path); }
+        catch (Exception)
+        {
+            realPath = "";
+            matchedRoot = "";
+            return false;
+        }
+        foreach (var root in _roots)
+        {
+            if (realPath.StartsWith(root, PathComparison))
+            {
+                matchedRoot = root;
+                return true;
+            }
+        }
+        matchedRoot = "";
+        return false;
     }
 
     /// <summary>
@@ -67,17 +89,25 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
         return current;
     }
 
-    public SourceLocation Resolve(string assemblyPath, Guid mvid, int token)
+    public SourceLocation Resolve(string assemblyPath, Guid mvid, int token) =>
+        ResolveCore(assemblyPath, mvid, token, includeText: false).Location;
+
+    /// <summary>Resolves the method location and returns the exact verified file text read during checksum validation.</summary>
+    public (SourceLocation Location, string? Text) ResolveWithText(string assemblyPath, Guid mvid, int token) =>
+        ResolveCore(assemblyPath, mvid, token, includeText: true);
+
+    private (SourceLocation Location, string? Text) ResolveCore(string assemblyPath, Guid mvid, int token, bool includeText)
     {
-        if (!IsAllowed(assemblyPath)) return SourceLocation.Refused("The assembly is outside the configured source roots.");
-        if (!System.IO.File.Exists(assemblyPath)) return SourceLocation.Refused("The assembly file no longer exists.");
+        if (!IsAllowed(assemblyPath)) return (SourceLocation.Refused("The assembly is outside the configured source roots."), null);
+        if (!System.IO.File.Exists(assemblyPath)) return (SourceLocation.Refused("The assembly file no longer exists."), null);
         var loaded = Load(assemblyPath);
-        if (loaded is null) return SourceLocation.Refused("No Portable PDB matches this assembly (none found, or its PDB id differs).");
-        if (loaded.Mvid != mvid) return SourceLocation.Refused("The assembly was rebuilt after this span was recorded (MVID differs). Repeat the request.");
+        if (loaded is null) return (SourceLocation.Refused("No Portable PDB matches this assembly (none found, or its PDB id differs)."), null);
+        if (loaded.Mvid != mvid) return (SourceLocation.Refused("The assembly was rebuilt after this span was recorded (MVID differs). Repeat the request."), null);
         if (MetadataTokens.EntityHandle(token) is not { Kind: HandleKind.MethodDefinition } entity)
-            return SourceLocation.Refused("The token is not a method definition.");
+            return (SourceLocation.Refused("The token is not a method definition."), null);
         var method = (MethodDefinitionHandle)entity;
-        if (MetadataTokens.GetRowNumber(method) > loaded.MethodCount) return SourceLocation.Refused("The token is out of range for this assembly.");
+        if (MetadataTokens.GetRowNumber(method) > loaded.MethodCount)
+            return (SourceLocation.Refused("The token is out of range for this assembly."), null);
 
         var pdb = loaded.Pdb.GetMetadataReader();
         var points = Visible(pdb.GetMethodDebugInformation(method));
@@ -87,31 +117,60 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
             points = Visible(pdb.GetMethodDebugInformation(moveNext));
             stateMachine = true;
         }
-        if (points.Count == 0) return SourceLocation.Refused("The PDB has no sequence points for this method (compiler-generated, abstract or extern).");
+        if (points.Count == 0)
+            return (SourceLocation.Refused("The PDB has no sequence points for this method (compiler-generated, abstract or extern)."), null);
 
-        var documents = points.Select(p => p.Document).Distinct().ToList();
-        if (documents.Count != 1) return SourceLocation.Refused("The method's code spans several documents; refusing to pick one.");
-        var document = pdb.GetDocument(documents[0]);
+        var firstDocument = points[0].Document;
+        for (var i = 1; i < points.Count; i++)
+        {
+            if (points[i].Document != firstDocument)
+                return (SourceLocation.Refused("The method's code spans several documents; refusing to pick one."), null);
+        }
+
+        var document = pdb.GetDocument(firstDocument);
         var file = pdb.GetString(document.Name);
-        if (!IsAllowed(file)) return SourceLocation.Refused("The source file is outside the configured source roots.");
+        if (!TryMatchRoot(file, out var realFile, out var matchedRoot))
+            return (SourceLocation.Refused("The source file is outside the configured source roots."), null);
         if (!System.IO.File.Exists(file))
-            return SourceLocation.Refused(file.Replace('\\', '/').Contains("/obj/")
+            return (SourceLocation.Refused(file.Replace('\\', '/').Contains("/obj/")
                 ? "This code was produced by a source generator; it has no file on disk."
-                : $"The source file from the PDB no longer exists: {file}");
+                : $"The source file from the PDB no longer exists: {file}"), null);
 
         var bytes = System.IO.File.ReadAllBytes(file);
         var algorithm = pdb.GetGuid(document.HashAlgorithm);
         var actual = algorithm == Sha256 ? SHA256.HashData(bytes) : algorithm == Sha1 ? SHA1.HashData(bytes) : null;
-        if (actual is null) return SourceLocation.Refused("Unknown checksum algorithm in the PDB; the file cannot be verified.");
+        if (actual is null) return (SourceLocation.Refused("Unknown checksum algorithm in the PDB; the file cannot be verified."), null);
         if (!actual.AsSpan().SequenceEqual(pdb.GetBlobBytes(document.Hash)))
-            return SourceLocation.Refused("The source file changed after the build, so line numbers may be wrong. Rebuild to refresh.");
+            return (SourceLocation.Refused("The source file changed after the build, so line numbers may be wrong. Rebuild to refresh."), null);
 
         var executable = points.Select(p => p.StartLine).Distinct().Order().ToList();
-        var relative = Path.GetRelativePath(_roots.First(r => RealPath(file).StartsWith(r, PathComparison)), RealPath(file)).Replace('\\', '/');
-        var declaration = Enclosing(bytes, points);
-        return declaration is { } d
+        var relative = Path.GetRelativePath(matchedRoot, realFile).Replace('\\', '/');
+        var parsed = GetOrParse(Convert.ToHexString(actual), bytes);
+        var declaration = Enclosing(parsed, points);
+        var location = declaration is { } d
             ? new SourceLocation(true, null, file, relative, d.Start, d.End, d.Start, executable, d.Kind, stateMachine, "pdb + roslyn")
             : new SourceLocation(true, null, file, relative, executable[0], executable[^1], executable[0], executable, "method", stateMachine, "pdb only");
+        return (location, includeText ? parsed.DisplayText : null);
+    }
+
+    private ParsedSource GetOrParse(string hashKey, byte[] bytes)
+    {
+        lock (_lock)
+        {
+            if (_syntaxCache.TryGetValue(hashKey, out var cached)) return cached;
+        }
+        var text = SourceText.From(bytes, bytes.Length, System.Text.Encoding.UTF8);
+        var root = CSharpSyntaxTree.ParseText(text).GetRoot();
+        var parsed = new ParsedSource(text, root, text.ToString());
+        lock (_lock)
+        {
+            if (_syntaxCache.TryGetValue(hashKey, out var existing)) return existing;
+            while (_syntaxCache.Count >= MaxCachedSyntaxTrees && _syntaxOrder.TryDequeue(out var oldest))
+                _syntaxCache.Remove(oldest);
+            _syntaxCache[hashKey] = parsed;
+            _syntaxOrder.Enqueue(hashKey);
+        }
+        return parsed;
     }
 
     private Loaded? Load(string path)
@@ -159,16 +218,29 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
         }
     }
 
-    private static List<SequencePoint> Visible(MethodDebugInformation debug) => debug.GetSequencePoints().Where(p => !p.IsHidden).ToList();
+    private static List<SequencePoint> Visible(MethodDebugInformation debug)
+    {
+        var points = new List<SequencePoint>();
+        foreach (var p in debug.GetSequencePoints())
+            if (!p.IsHidden) points.Add(p);
+        return points;
+    }
 
     // Innermost function-like syntax node containing every sequence point.
-    private static (int Start, int End, string Kind)? Enclosing(byte[] bytes, List<SequencePoint> points)
+    private static (int Start, int End, string Kind)? Enclosing(ParsedSource parsed, List<SequencePoint> points)
     {
-        var text = Microsoft.CodeAnalysis.Text.SourceText.From(bytes, bytes.Length, System.Text.Encoding.UTF8);
-        var tree = CSharpSyntaxTree.ParseText(text);
-        int Position(int line, int column) => text.Lines[line - 1].Start + column - 1;
-        var positions = points.Select(p => Position(p.StartLine, p.StartColumn)).ToList();
-        for (var node = tree.GetRoot().FindToken(positions[0]).Parent; node is not null; node = node.Parent)
+        var lines = parsed.Text.Lines;
+        var minPos = int.MaxValue;
+        var maxPos = int.MinValue;
+        var firstPos = lines[points[0].StartLine - 1].Start + points[0].StartColumn - 1;
+        for (var i = 0; i < points.Count; i++)
+        {
+            var p = points[i];
+            var pos = lines[p.StartLine - 1].Start + p.StartColumn - 1;
+            if (pos < minPos) minPos = pos;
+            if (pos > maxPos) maxPos = pos;
+        }
+        for (var node = parsed.Root.FindToken(firstPos).Parent; node is not null; node = node.Parent)
         {
             var kind = node switch
             {
@@ -184,7 +256,9 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
                 CompilationUnitSyntax unit when unit.Members.OfType<GlobalStatementSyntax>().Any() => "top-level statements",
                 _ => null,
             };
-            if (kind is null || !positions.All(p => node.FullSpan.Contains(p))) continue;
+            if (kind is null) continue;
+            var fullSpan = node.FullSpan;
+            if (!fullSpan.Contains(minPos) || !fullSpan.Contains(maxPos)) continue;
             var span = node.GetLocation().GetLineSpan();
             return (span.StartLinePosition.Line + 1, span.EndLinePosition.Line + 1, kind);
         }
@@ -197,6 +271,8 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
         {
             foreach (var (_, value) in _cache.Values) value?.Dispose();
             _cache.Clear();
+            _syntaxCache.Clear();
+            _syntaxOrder.Clear();
         }
     }
 }
