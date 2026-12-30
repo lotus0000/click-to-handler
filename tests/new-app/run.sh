@@ -136,9 +136,10 @@ pids+=($!)
 
 (
   cd "$work/app/web"
+  # Not through npx: on Linux it runs Vite below a shell, and stopping npx would leave Vite behind.
   API_URL="http://127.0.0.1:$api_port" \
   CLICK_TO_HANDLER_COLLECTOR="http://127.0.0.1:$collector_port" \
-    exec npx vite --port "$web_port" --strictPort --host 127.0.0.1
+    exec node node_modules/vite/bin/vite.js --port "$web_port" --strictPort --host 127.0.0.1
 ) > "$work/web.log" 2>&1 &
 pids+=($!)
 
@@ -182,13 +183,13 @@ case "$(uname -s)" in
     # Report only. Never stop processes that were found by searching: a wrong pattern matches everything on the machine.
     tag="$(basename "$work")"
     for _ in $(seq 1 25); do
-      leftovers="$(pgrep -fl -- "${tag:?}" || true)"
+      leftovers="$(pgrep -f -- "${tag:?}" | paste -sd, - || true)"
       [ -z "$leftovers" ] && break
       sleep 0.2
     done
     if [ -n "$leftovers" ]; then
       echo "FAIL  still running after the test:" >&2
-      printf '%s\n' "$leftovers" >&2
+      ps -o pid=,args= -p "$leftovers" >&2 || true
       exit 1
     fi
     echo "PASS  nothing keeps running after the test"
