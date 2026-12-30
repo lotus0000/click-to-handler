@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using ClickToHandler.AspNetCore.Export;
+using ClickToHandler.AspNetCore.Tracing;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -27,7 +27,7 @@ internal sealed class HttpFactsStartupFilter(HttpFactsStore store) : IStartupFil
             }
             finally
             {
-                if (activity?.Source.Name == SpanSerializer.AspNetCoreSource)
+                if (activity is not null && SpanParents.IsRequest(activity))
                     store.Set(activity, new HttpFacts(
                         context.Request.Method,
                         (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText,

@@ -52,7 +52,7 @@ var serializer = new SpanSerializer(keepDbStatements: false, httpFactsStore, new
 var dbActivity = Fixtures.CreateSampleActivity(sampleSource, sampleSqls[0]);
 
 using var aspNetSource = new ActivitySource(SpanSerializer.AspNetCoreSource);
-var serverActivity = aspNetSource.StartActivity("POST /api/orders", ActivityKind.Server)!;
+var serverActivity = aspNetSource.StartActivity(SpanParents.RequestName, ActivityKind.Server)!;
 serverActivity.SetTag("url.full", "http://127.0.0.1:5000/api/orders?secret=1");
 serverActivity.SetTag("http.request.header.cookie", "sid=abc");
 serverActivity.Stop();
@@ -69,7 +69,7 @@ bench.Run("app/span-serialize-http-server", () =>
 }, warmup: 50, samples: 15, iterationsPerSample: 200);
 
 MethodInfo sampleMethod = typeof(Fixtures).GetMethod(nameof(Fixtures.DemoTraceRequest))!;
-var request = aspNetSource.StartActivity("POST /api/orders", ActivityKind.Server)!;
+var request = aspNetSource.StartActivity(SpanParents.RequestName, ActivityKind.Server)!;
 bench.Run("app/method-identity-tag", () =>
 {
     using var step = Step.Start("endpoint POST /api/orders", _ => { })!;

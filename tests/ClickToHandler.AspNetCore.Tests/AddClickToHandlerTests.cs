@@ -118,8 +118,8 @@ public class AddClickToHandlerTests
     {
         await using var app = await TestApp.StartAsync(Map, b => b.Services.AddOpenTelemetry().WithMetrics(m => m.AddMeter("App")));
 
-        var runtime = app.App.Services.GetRequiredService<ClickToHandlerRuntime>();
-        Assert.False(runtime.AppHasTracing);
+        var tracing = app.App.Services.GetServices<IHostedService>().OfType<ClickToHandlerTracing>().Single();
+        Assert.False(tracing.AppHasTracing);
     }
 
     [Fact]
@@ -127,8 +127,8 @@ public class AddClickToHandlerTests
     {
         await using var app = await TestApp.StartAsync(Map, b => b.Services.AddOpenTelemetry().WithTracing(t => t.AddSource("App")), clickToHandlerFirst: true);
 
-        var runtime = app.App.Services.GetRequiredService<ClickToHandlerRuntime>();
-        Assert.True(runtime.AppHasTracing);
+        var tracing = app.App.Services.GetServices<IHostedService>().OfType<ClickToHandlerTracing>().Single();
+        Assert.True(tracing.AppHasTracing);
     }
 
     [Fact]

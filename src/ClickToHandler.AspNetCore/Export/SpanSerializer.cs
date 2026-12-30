@@ -36,7 +36,7 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
             EndTimeUnixNano = Nanos(activity.StartTimeUtc + activity.Duration),
         };
 
-        var isAspNetCore = activity.Source.Name == AspNetCoreSource;
+        var isRequest = SpanParents.IsRequest(activity);
         bool hasMethod = false, hasRoute = false, hasStatus = false;
 
         foreach (var tag in activity.EnumerateTagObjects())
@@ -52,7 +52,7 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
                 if (keepDbStatements) span.Attributes.Add(Kv(key, sql));
                 continue;
             }
-            if (isAspNetCore)
+            if (isRequest)
             {
                 if (key == "http.request.method") hasMethod = true;
                 else if (key == "http.route") hasRoute = true;
@@ -76,8 +76,8 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
             _ => new Status(),
         };
 
-        if (isAspNetCore && facts.Get(activity) is { } http) ApplyHttpFacts(span, http, hasMethod, hasRoute, hasStatus);
-        return new SerializedSpan(activity.Source.Name, span);
+        if (isRequest && facts.Get(activity) is { } http) ApplyHttpFacts(span, http, hasMethod, hasRoute, hasStatus);
+        return new SerializedSpan(isRequest ? AspNetCoreSource : activity.Source.Name, span);
     }
 
     public static SerializedSpan Serialize(Step step)
