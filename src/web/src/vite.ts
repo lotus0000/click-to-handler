@@ -37,6 +37,13 @@ export function clickToHandler(options: ClickToHandlerViteOptions = {}): Plugin 
     apply(_config, env) {
       return env.command === 'serve' && !env.isPreview && env.mode !== 'test' && !process.env.VITEST
     },
+    config() {
+      return {
+        optimizeDeps: {
+          include: ['click-to-handler/runtime'],
+        },
+      }
+    },
     configResolved(resolved: ResolvedConfig) {
       base = normalizeBase(resolved.base)
       serviceName = options.serviceName?.trim() || readPackageName(resolved.root) || 'web'

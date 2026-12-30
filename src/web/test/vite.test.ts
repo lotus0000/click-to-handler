@@ -189,6 +189,10 @@ describe('click-to-handler/vite plugin', () => {
     expect(initIndex).toBeGreaterThan(-1)
     expect(mainIndex).toBeGreaterThan(initIndex)
 
+    const plugin = clickToHandler()
+    const configHook = plugin.config as (() => { optimizeDeps?: { include?: string[] } }) | undefined
+    expect(configHook?.().optimizeDeps?.include).toContain('click-to-handler/runtime')
+
     const modRes = await rawRequest(port, 'GET', '/@click-to-handler/init')
     expect(modRes.status).toBe(200)
     expect(modRes.body).toContain('initClickToHandler(')
