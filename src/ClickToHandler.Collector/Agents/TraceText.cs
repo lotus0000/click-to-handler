@@ -216,7 +216,8 @@ internal static partial class TraceText
         List<string>? causes = null;
         for (var i = index; i >= 0 && tree.Nodes[i].Span.Service == service; i = tree.Parents[i])
         {
-            var stack = tree.Nodes[i].Span.Events.LastOrDefault(e => e.Name == "exception" && KeyOf(e) == key) is { } e ? Text(e, "exception.stacktrace") : "";
+            if (tree.Nodes[i].Span.Events.LastOrDefault(e => e.Name == "exception" && KeyOf(e) == key) is not { } e) continue;
+            var stack = StackBody(e);
             if (stack.Length == 0) continue;
             causes ??= Causes(stack);
             var frames = Frames(stack, tree.Context);
@@ -226,6 +227,34 @@ internal static partial class TraceText
             return;
         }
         if (causes is not null) text.AddRange(causes);
+    }
+
+    /// <summary>Skips the leading "Type: message" header of the outer exception so a multi-line message cannot look like frames or causes.</summary>
+    private static string StackBody(SpanEventRecord e)
+    {
+        var stack = Text(e, "exception.stacktrace");
+        if (stack.Length == 0) return "";
+        var type = Text(e, "exception.type");
+        if (type.Length == 0) return stack;
+        var normalized = stack.Replace("\r\n", "\n");
+        if (!normalized.StartsWith(type, StringComparison.Ordinal)) return stack;
+        var pos = type.Length;
+        if (pos + 2 < normalized.Length && normalized[pos] == ' ' && normalized[pos + 1] == '(')
+        {
+            var close = normalized.IndexOf(')', pos + 2);
+            if (close < 0) return stack;
+            pos = close + 1;
+        }
+        var message = Text(e, "exception.message").Replace("\r\n", "\n");
+        if (normalized[pos..].StartsWith(": ", StringComparison.Ordinal))
+        {
+            pos += 2;
+            if (!normalized[pos..].StartsWith(message, StringComparison.Ordinal)) return stack;
+            pos += message.Length;
+        }
+        else if (message.Length > 0) return stack;
+        if (pos < normalized.Length && normalized[pos] == '\n') pos++;
+        return normalized[pos..];
     }
 
     [GeneratedRegex(@"^\s*---> (?:\(Inner Exception #\d+\) )?(?<type>[^\s:(]+)(?: \([^)]*\))?(?:: (?<message>.*))?$")]
@@ -436,8 +465,8 @@ internal static partial class TraceText
         return clean.ToString();
     }
 
-    // A quote inside the text must not look like its end.
-    private static string Escape(string text) => text.Replace("\"", "\\\"");
+    // Backslashes and quotes inside the text must not look like its end.
+    private static string Escape(string text) => text.Replace("\\", "\\\\").Replace("\"", "\\\"");
     private static string Quote(string? text) => $"\"{Escape(Clean(text))}\"";
     private static string Count(int n) => n.ToString("N0", CultureInfo.InvariantCulture);
     private static string Text(SpanEventRecord e, string key) => e.Attributes.GetValueOrDefault(key) as string ?? "";

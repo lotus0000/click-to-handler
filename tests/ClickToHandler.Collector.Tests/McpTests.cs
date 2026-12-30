@@ -30,13 +30,14 @@ public class McpTests
         Assert.Equal(CollectorApp.Version, hello.GetProperty("serverInfo").GetProperty("version").GetString());
         var instructions = hello.GetProperty("instructions").GetString()!;
         Assert.Contains("wait_for_click", instructions);
+        Assert.Contains("Names, paths and quoted text", instructions);
         Assert.InRange(instructions.Split(". ").Length, 2, 5);
         Assert.Equal(["get_trace", "list_traces", "wait_for_click"], tools.Select(t => t.GetProperty("name").GetString()).Order());
         foreach (var tool in tools)
         {
             Assert.True(tool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
             Assert.False(tool.GetProperty("annotations").GetProperty("openWorldHint").GetBoolean());
-            Assert.Contains("data", tool.GetProperty("description").GetString());
+            Assert.Contains("Names, paths and quoted text", tool.GetProperty("description").GetString());
         }
         var inputs = tools.ToDictionary(t => t.GetProperty("name").GetString()!, t => t.GetProperty("inputSchema").GetProperty("properties").EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal(["limit", "errors_only", "contains"], inputs["list_traces"]);
