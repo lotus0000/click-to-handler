@@ -35,16 +35,3 @@ Add tests, keep Release isolation intact, and do not send raw traces, headers,
 SQL or tokens to external services.
 Report: root cause, evidence, changes, tests and remaining manual checks.
 ```
-
-## Prompt 3: Verify and publish a release
-
-```text
-Verify click-to-handler <version> and publish the release for
-<owner>/click-to-handler.
-Check git status, package versions and remotes, and stop if any secrets or
-private data appear in tracked files or commits.
-Run scripts/test-all.sh and report any remaining checks in docs/manual-checks.md.
-Pack the NuGet and npm packages and check that every version matches <version>.
-Never overwrite an existing tag or release; tag the exact verified commit.
-After publishing, verify the release tag, commit and published packages.
-```

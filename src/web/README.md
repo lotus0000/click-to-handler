@@ -1,6 +1,10 @@
 # click-to-handler
 
-Browser integration and Vite dev-server plugin for [click-to-handler](https://github.com/lotus0000/click-to-handler) that links UI clicks and requests to your local ASP.NET Core backend traces.
+**Click a button in your React app. See the request, the ASP.NET Core handler and the database calls it ran. Open the source in your editor, or ask your coding agent why it failed.**
+
+![A click on "Create Order" in a small shop, and next to it the recorded steps: the request, the endpoint, the handler and three database calls. A click on the handler shows its source.](https://raw.githubusercontent.com/lotus0000/click-to-handler/main/docs/images/demo.gif)
+
+Browser integration and Vite 6+ dev-server plugin for [click-to-handler](https://github.com/lotus0000/click-to-handler) that links UI clicks and requests to your local ASP.NET Core backend traces.
 
 ## Install and add to Vite
 
