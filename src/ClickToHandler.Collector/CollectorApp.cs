@@ -105,6 +105,7 @@ public static class CollectorApp
         Ingest.IngestEndpoints.Map(app);
         Source.SourceEndpoints.Map(app);
         Editor.EditorEndpoints.Map(app);
+        Agents.AgentEndpoints.Map(app);
         app.MapHub<Live.LiveHub>("/live");
         return app;
     }
