@@ -106,7 +106,7 @@ const byIdJson = new Map([
   [deep2kId, JSON.stringify(deep2kView)],
   [wide5kId, JSON.stringify(wide5kView)],
 ])
-const infoJson = JSON.stringify({ version: '0.1.0', sourceRoots: [], editor: { kind: 'none', available: false } })
+const infoJson = JSON.stringify({ version: '0.2.0', sourceRoots: [], editor: { kind: 'none', available: false } })
 
 const mimeTypes = { '.html': 'text/html; charset=utf-8', '.js': 'application/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' }
 
