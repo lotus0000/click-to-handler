@@ -111,7 +111,7 @@ console.log(`PASS  all ${checked} clicktohandler* NuGet packages came from local
 ' "$NUGET_PACKAGES" "$root/artifacts/nuget"
 (
   cd "$work/app/web"
-  npm install --no-audit --no-fund --silent
+  npm ci --silent
   npm install --no-audit --no-fund --silent --save-dev "$root/artifacts/npm/click-to-handler-$version.tgz"
   rm -rf node_modules/.vite
 )
