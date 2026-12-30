@@ -24,6 +24,9 @@ When it starts, it prints two lines: the viewer address (`http://127.0.0.1:4318/
 <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
 ```
 
+If your solution keeps package versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />`
+there and leave `Version` out of the line above.
+
 ```csharp
 // after your own service registrations
 #if CLICK_TO_HANDLER

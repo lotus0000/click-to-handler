@@ -26,9 +26,6 @@ for (const rel of ['README.md', 'README.zh-TW.md']) {
   for (const [label, snippet] of [['csproj line', pkgLine], ['Program.cs block', progBlock], ['Vite import', viteImport], ['Vite plugins line', vitePlugins]]) {
     if (snippet && !text.includes(snippet)) errors.push(`${rel}: missing ${label} from tests/new-app (${snippet.replace(/\n/g, ' / ')})`)
   }
-  for (const m of text.matchAll(/Include="ClickToHandler\.AspNetCore"\s+Version="([^"]+)"/g)) {
-    if (m[1] !== version) errors.push(`${rel}: version ${m[1]} != ${version}`)
-  }
 }
 
 const linkFiles = [
@@ -37,6 +34,11 @@ const linkFiles = [
   'docs/usage.en.md', 'docs/usage.zh-TW.md',
   'docs/ai-prompts.en.md', 'docs/ai-prompts.zh-TW.md',
 ]
+for (const rel of [...linkFiles, 'src/ClickToHandler.AspNetCore/README.md']) {
+  for (const m of read(rel).matchAll(/Include="ClickToHandler\.AspNetCore"\s+Version="([^"]+)"/g)) {
+    if (m[1] !== version) errors.push(`${rel}: version ${m[1]} != ${version}`)
+  }
+}
 for (const rel of linkFiles) {
   const stripped = read(rel).replace(/^```[\s\S]*?^```/gm, '')
   const dir = path.dirname(path.join(root, rel))
