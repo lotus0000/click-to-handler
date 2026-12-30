@@ -68,28 +68,36 @@ internal sealed class CodeAtlasExportProcessor : BaseProcessor<Activity>
         using var suppress = SuppressInstrumentationScope.Begin();
         Activity.Current = null;
         var reader = _queue.Reader;
+        var batch = new List<SerializedSpan>(MaxBatch);
+        var byScope = new Dictionary<string, ScopeSpans>(4, StringComparer.Ordinal);
         try
         {
             while (await reader.WaitToReadAsync(_stopping.Token))
             {
                 try { await Task.Delay(_batchDelay, _flushNow.Token); }
                 catch (OperationCanceledException) when (_flushNow.IsCancellationRequested) { }
-                var batch = new List<SerializedSpan>();
+                batch.Clear();
                 while (batch.Count < MaxBatch && reader.TryRead(out var span)) batch.Add(span);
-                if (batch.Count > 0) await SendAsync(batch);
+                if (batch.Count > 0) await SendAsync(batch, byScope);
             }
         }
         catch (OperationCanceledException) when (_stopping.IsCancellationRequested) { }
     }
 
-    private async Task SendAsync(List<SerializedSpan> batch)
+    private async Task SendAsync(List<SerializedSpan> batch, Dictionary<string, ScopeSpans> byScope)
     {
+        byScope.Clear();
         var resourceSpans = new ResourceSpans { Resource = _resource };
-        foreach (var group in batch.GroupBy(s => s.Scope))
+        for (var i = 0; i < batch.Count; i++)
         {
-            var scope = new ScopeSpans { Scope = new InstrumentationScope { Name = group.Key } };
-            scope.Spans.AddRange(group.Select(s => s.Span));
-            resourceSpans.ScopeSpans.Add(scope);
+            var item = batch[i];
+            if (!byScope.TryGetValue(item.Scope, out var scope))
+            {
+                scope = new ScopeSpans { Scope = new InstrumentationScope { Name = item.Scope } };
+                byScope[item.Scope] = scope;
+                resourceSpans.ScopeSpans.Add(scope);
+            }
+            scope.Spans.Add(item.Span);
         }
         try
         {

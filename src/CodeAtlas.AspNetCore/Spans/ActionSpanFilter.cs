@@ -15,9 +15,11 @@ internal sealed class ActionSpanFilter(CodeAtlasRuntime runtime) : IAsyncActionF
             return;
         }
         var method = (context.ActionDescriptor as ControllerActionDescriptor)?.MethodInfo;
-        using var activity = CodeAtlasDiagnostics.Source.StartActivity($"action {method?.DeclaringType?.Name}.{method?.Name}");
+        var identity = MethodIdentity.For(method);
+        var spanName = identity?.ActionSpanName ?? $"action {method?.DeclaringType?.Name}.{method?.Name}";
+        using var activity = CodeAtlasDiagnostics.Source.StartActivity(spanName);
         activity?.SetTag("codeatlas.component", "action");
-        MethodIdentity.Tag(activity, method, Evidence.Executed);
+        MethodIdentity.Tag(activity, identity, Evidence.Executed);
         var executed = await next();
         if (executed.Exception is { } exception && !executed.ExceptionHandled) CodeAtlasDiagnostics.Fail(activity, exception);
     }

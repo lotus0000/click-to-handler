@@ -16,14 +16,17 @@ public static class HandlerSpanExtensions
     public static TBuilder WithCodeAtlasHandlerSpan<TBuilder>(this TBuilder builder) where TBuilder : IEndpointConventionBuilder =>
         builder.AddEndpointFilterFactory((factory, next) =>
         {
+            var runtime = factory.ApplicationServices?.GetService<CodeAtlasRuntime>();
+            if (runtime is null) return next;
             var method = factory.MethodInfo;
+            var identity = MethodIdentity.For(method);
+            var spanName = identity?.HandlerSpanName ?? $"handler {method.DeclaringType?.Name}.{method.Name}";
             return async context =>
             {
-                if (context.HttpContext.RequestServices.GetService<CodeAtlasRuntime>() is not { WrapperSpansEnabled: true })
-                    return await next(context);
-                using var activity = CodeAtlasDiagnostics.Source.StartActivity($"handler {method.DeclaringType?.Name}.{method.Name}");
+                if (!runtime.WrapperSpansEnabled) return await next(context);
+                using var activity = CodeAtlasDiagnostics.Source.StartActivity(spanName);
                 activity?.SetTag("codeatlas.component", "handler");
-                MethodIdentity.Tag(activity, method, Evidence.Executed);
+                MethodIdentity.Tag(activity, identity, Evidence.Executed);
                 try
                 {
                     return await next(context);

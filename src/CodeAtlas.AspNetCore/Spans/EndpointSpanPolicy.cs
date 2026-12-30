@@ -33,12 +33,13 @@ internal sealed class EndpointSpanPolicy(CodeAtlasRuntime runtime) : MatcherPoli
     private static RouteEndpoint Wrap(RouteEndpoint endpoint)
     {
         var inner = endpoint.RequestDelegate!;
-        var handler = MethodIdentity.HandlerOf(endpoint);
+        var spanName = $"endpoint {endpoint.DisplayName}";
+        var identity = MethodIdentity.For(MethodIdentity.HandlerOf(endpoint));
         return new RouteEndpoint(async context =>
         {
-            using var activity = CodeAtlasDiagnostics.Source.StartActivity($"endpoint {endpoint.DisplayName}");
+            using var activity = CodeAtlasDiagnostics.Source.StartActivity(spanName);
             activity?.SetTag("codeatlas.component", "endpoint");
-            MethodIdentity.Tag(activity, handler, Evidence.Routing);
+            MethodIdentity.Tag(activity, identity, Evidence.Routing);
             try
             {
                 await inner(context);

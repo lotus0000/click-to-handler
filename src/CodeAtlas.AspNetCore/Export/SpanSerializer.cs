@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Diagnostics;
 using CodeAtlas.AspNetCore.Http;
 using Google.Protobuf;
@@ -17,12 +18,8 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
 {
     public const string AspNetCoreSource = "Microsoft.AspNetCore";
 
-    private static readonly HashSet<string> DbText = ["db.statement", "db.query.text"];
     private const int MaxArrayItems = 128;
-    private static readonly HashSet<string> Dropped =
-        ["db.npgsql.data_source", "db.connection_string", "url.query", "user_agent.original", "client.address"];
-    // Header values and end-user identity, whoever recorded them (the app's own instrumentation may add these).
-    private static readonly string[] DroppedPrefixes = ["http.request.header.", "http.response.header.", "enduser."];
+    private static readonly SearchValues<char> QueryOrFragment = SearchValues.Create("?#");
 
     public SerializedSpan Serialize(Activity activity)
     {
@@ -37,10 +34,15 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
             EndTimeUnixNano = Nanos(activity.StartTimeUtc + activity.Duration),
         };
 
-        foreach (var (key, value) in activity.TagObjects)
+        var isAspNetCore = activity.Source.Name == AspNetCoreSource;
+        bool hasMethod = false, hasRoute = false, hasStatus = false;
+
+        foreach (var tag in activity.EnumerateTagObjects())
         {
-            if (value is null || Dropped.Contains(key) || DroppedPrefixes.Any(key.StartsWith)) continue;
-            if (DbText.Contains(key) && value is string sql)
+            var key = tag.Key;
+            var value = tag.Value;
+            if (value is null || IsDropped(key)) continue;
+            if (key is "db.statement" or "db.query.text" && value is string sql)
             {
                 var summary = SqlSummary.Summarize(sql);
                 span.Name = summary;
@@ -48,14 +50,20 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
                 if (keepDbStatements) span.Attributes.Add(Kv(key, sql));
                 continue;
             }
+            if (isAspNetCore)
+            {
+                if (key == "http.request.method") hasMethod = true;
+                else if (key == "http.route") hasRoute = true;
+                else if (key == "http.response.status_code") hasStatus = true;
+            }
             TryAdd(span.Attributes, key, key == "url.full" && value is string url ? StripQuery(url) : value);
         }
 
-        foreach (var e in activity.Events)
+        foreach (var e in activity.EnumerateEvents())
         {
             var ev = new ProtoSpan.Types.Event { Name = e.Name, TimeUnixNano = Nanos(e.Timestamp.UtcDateTime) };
-            foreach (var (key, value) in e.Tags)
-                if (value is not null) TryAdd(ev.Attributes, key, value);
+            foreach (var tag in e.EnumerateTagObjects())
+                if (tag.Value is not null) TryAdd(ev.Attributes, tag.Key, tag.Value);
             span.Events.Add(ev);
         }
 
@@ -66,9 +74,17 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
             _ => new Status(),
         };
 
-        if (activity.Source.Name == AspNetCoreSource && facts.Get(activity) is { } http) ApplyHttpFacts(span, http);
+        if (isAspNetCore && facts.Get(activity) is { } http) ApplyHttpFacts(span, http, hasMethod, hasRoute, hasStatus);
         return new SerializedSpan(activity.Source.Name, span);
     }
+
+    private static bool IsDropped(string key) => key switch
+    {
+        "db.npgsql.data_source" or "db.connection_string" or "url.query" or "user_agent.original" or "client.address" => true,
+        _ => key.StartsWith("http.request.header.", StringComparison.Ordinal)
+          || key.StartsWith("http.response.header.", StringComparison.Ordinal)
+          || key.StartsWith("enduser.", StringComparison.Ordinal),
+    };
 
     public static KeyValue Kv(string key, object value) => new() { Key = key, Value = Any(value) };
 
@@ -79,18 +95,13 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
         catch (Exception) { }
     }
 
-    private static void ApplyHttpFacts(ProtoSpan span, HttpFacts http)
+    private static void ApplyHttpFacts(ProtoSpan span, HttpFacts http, bool hasMethod, bool hasRoute, bool hasStatus)
     {
-        void AddIfMissing(string key, object value)
-        {
-            if (span.Attributes.All(a => a.Key != key)) span.Attributes.Add(Kv(key, value));
-        }
-
-        AddIfMissing("http.request.method", http.Method);
-        AddIfMissing("http.response.status_code", http.StatusCode);
+        if (!hasMethod) span.Attributes.Add(Kv("http.request.method", http.Method));
+        if (!hasStatus) span.Attributes.Add(Kv("http.response.status_code", http.StatusCode));
         if (http.Route is not null)
         {
-            AddIfMissing("http.route", http.Route);
+            if (!hasRoute) span.Attributes.Add(Kv("http.route", http.Route));
             span.Name = $"{http.Method} {http.Route}";
         }
         if (http.UnhandledException)
@@ -108,8 +119,16 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
     {
         string s => new AnyValue { StringValue = s },
         bool b => new AnyValue { BoolValue = b },
-        int or long or short or byte or sbyte or ushort or uint => new AnyValue { IntValue = Convert.ToInt64(value) },
-        double or float or decimal => new AnyValue { DoubleValue = Convert.ToDouble(value) },
+        int i => new AnyValue { IntValue = i },
+        long l => new AnyValue { IntValue = l },
+        short s => new AnyValue { IntValue = s },
+        byte b => new AnyValue { IntValue = b },
+        sbyte sb => new AnyValue { IntValue = sb },
+        ushort us => new AnyValue { IntValue = us },
+        uint ui => new AnyValue { IntValue = ui },
+        double d => new AnyValue { DoubleValue = d },
+        float f => new AnyValue { DoubleValue = f },
+        decimal m => new AnyValue { DoubleValue = (double)m },
         // Only real arrays: any other sequence may be lazy (a query, an iterator) and must never be enumerated here.
         Array items => ArrayOf(items),
         _ => new AnyValue { StringValue = value.ToString() ?? "" },
@@ -128,7 +147,7 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
 
     private static string StripQuery(string url)
     {
-        var cut = url.IndexOfAny(['?', '#']);
+        var cut = url.AsSpan().IndexOfAny(QueryOrFragment);
         return cut < 0 ? url : url[..cut];
     }
 
