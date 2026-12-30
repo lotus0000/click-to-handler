@@ -2,9 +2,12 @@
 # Proves a target app's Release build contains no CodeAtlas code or CodeAtlas-only packages,
 # and keeps the app's own OpenTelemetry. Debug is checked too, so a broken fixture cannot pass silently.
 set -euo pipefail
-root="$(cd "$(dirname "$0")/.." && pwd)"
-work="$(mktemp -d)"
-trap 'rm -rf "$work"' EXIT
+native_path() {
+  if command -v cygpath > /dev/null 2>&1; then cygpath -m "$1"; else printf '%s\n' "$1"; fi
+}
+root="$(native_path "$(cd "$(dirname "$0")/.." && pwd)")"
+work="$(native_path "$(mktemp -d)")"
+trap 'rm -rf "$work" 2>/dev/null || true' EXIT
 
 "$root/scripts/pack-local.sh" > /dev/null
 export NUGET_PACKAGES="$work/packages"   # never reuse a stale cached 0.1.0
