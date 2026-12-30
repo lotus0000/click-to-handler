@@ -152,7 +152,7 @@ const TreeRow = memo(function TreeRow({ row, total, selected, collapsed, showRou
           )}
         </div>
         {node.gaps.length > 0 && (
-          <div className="mt-0.5 flex flex-wrap gap-1 pl-5">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-5">
             {node.gaps.map(gap => <GapChip key={gap.kind} gap={gap} />)}
           </div>
         )}

@@ -100,6 +100,41 @@ describe('execution tree', () => {
     expect(screen.getAllByText('time not covered').length).toBeGreaterThan(0)
   })
 
+  it('renders warning gaps in yellow with a triangle and normal gaps in muted text without a triangle', () => {
+    const withCycle: TraceView = {
+      ...heuristic,
+      roots: [
+        ...heuristic.roots,
+        {
+          ...heuristic.roots[1],
+          span: { ...heuristic.roots[1].span, spanId: 'cycle-1', name: 'loop' },
+          gaps: [{ kind: 'parent-cycle', message: 'Cycle detected.' }],
+          children: [],
+        },
+      ],
+    }
+
+    render(<ExecutionTree view={withCycle} selected={null} onSelect={() => {}} slowMs={200} />)
+
+    const warningChip = (label: string) => screen.getByText(label).closest('span[title]')!
+    for (const label of ['no server span', 'parent not received', 'parent-cycle']) {
+      const chip = warningChip(label)
+      expect(chip).toHaveClass('text-gap')
+      expect(chip.querySelector('svg')).not.toBeNull()
+    }
+
+    const normalChips = [
+      screen.getByText('handler not recorded').closest('span[title]')!,
+      screen.getAllByText('time not covered')[0].closest('span[title]')!,
+    ]
+    for (const chip of normalChips) {
+      expect(chip).toHaveClass('text-muted-foreground')
+      expect(chip).not.toHaveClass('text-gap')
+      expect(chip.querySelector('svg')).toBeNull()
+      expect(chip.querySelector('.sr-only')?.textContent).toBe(chip.getAttribute('title'))
+    }
+  })
+
   it('marks errors and slow spans', () => {
     render(<ExecutionTree view={failure} selected={null} onSelect={() => {}} slowMs={20} />)
 
