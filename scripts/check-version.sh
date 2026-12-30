@@ -63,6 +63,8 @@ process.stdout.write(dotnetVersion)
 NODE
 )"
 
+"$root/scripts/release-notes.sh" "$version" > /dev/null
+
 if [ "$print_only" = 1 ]; then
   printf '%s\n' "$version"
 else
