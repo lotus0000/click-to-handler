@@ -20,14 +20,15 @@ if (!env.DOTNET_ROOT && fs.existsSync(path.join(os.homedir(), '.dotnet', 'dotnet
 }
 const dotnet = env.DOTNET_ROOT && fs.existsSync(path.join(env.DOTNET_ROOT, 'dotnet')) ? path.join(env.DOTNET_ROOT, 'dotnet') : 'dotnet'
 const dbName = `click-to-handler-record-db-${ports.db}`
+const shopRoot = process.platform === 'win32' ? path.join(os.tmpdir(), 'shop') : '/tmp/shop'
+const shopApiDir = path.join(shopRoot, 'MinimalApiSample')
 const children = []
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cth-record-'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, env, stdio: 'pipe' })
+const run = (cmd, args, cwd = root, extraEnv = env) => execFileSync(cmd, args, { cwd, env: extraEnv, stdio: 'pipe' })
 function start(cmd, args, opts = {}) {
   const c = spawn(cmd, args, { cwd: opts.cwd || root, env: opts.env || env, stdio: 'ignore', detached: process.platform !== 'win32' })
-  children.push(c)
-  return c
+  children.push(c); return c
 }
 async function waitHttp(url, ms = 90_000) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(300)) {
@@ -39,16 +40,28 @@ async function cleanup() {
   for (const c of children) { try { process.kill(process.platform === 'win32' ? c.pid : -c.pid, 'SIGTERM') } catch {} }
   try { run('docker', ['rm', '-f', dbName]) } catch {}
   fs.rmSync(tmpDir, { recursive: true, force: true })
+  fs.rmSync(shopRoot, { recursive: true, force: true })
+}
+function stageNeutralSample() {
+  const feed = path.join(tmpDir, 'nuget'), pkgs = path.join(tmpDir, 'pkgs')
+  const ver = fs.readFileSync(path.join(root, 'Directory.Build.props'), 'utf8').match(/<Version>([^<]+)<\/Version>/)[1].trim()
+  for (const p of ['ClickToHandler.Otlp', 'ClickToHandler.AspNetCore'])
+    run(dotnet, ['pack', path.join(root, 'src', p), '-c', 'Release', '-o', feed, '--nologo', '-v', 'q'])
+  fs.rmSync(shopRoot, { recursive: true, force: true })
+  fs.cpSync(path.join(root, 'samples', 'MinimalApiSample'), shopApiDir, { recursive: true, filter: p => !/[\\/](bin|obj)([\\/]|$)/.test(p) })
+  fs.writeFileSync(path.join(shopRoot, 'nuget.config'), `<configuration><packageSources><add key="local" value="${feed}" /></packageSources></configuration>\n`)
+  fs.writeFileSync(path.join(shopApiDir, 'MinimalApiSample.csproj'), `<Project Sdk="Microsoft.NET.Sdk.Web"><PropertyGroup><TargetFramework>net10.0</TargetFramework><Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings></PropertyGroup><ItemGroup><PackageReference Include="Npgsql" Version="10.0.3" /><PackageReference Include="ClickToHandler.AspNetCore" Version="${ver}" Condition="'$(Configuration)' == 'Debug'" /></ItemGroup></Project>\n`)
+  run(dotnet, ['build', shopApiDir, '-c', 'Debug', '--nologo', '-v', 'q'], shopRoot, { ...env, NUGET_PACKAGES: pkgs })
 }
 
 const stageHtml = shopUrl => `<!doctype html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0;padding:0}html,body{width:1080px;height:640px;overflow:hidden;background:#09090b;font-family:system-ui,sans-serif}
 #viewer{position:fixed;inset:0;width:1080px;height:640px;border:0}
-#win{position:fixed;left:8px;bottom:10px;width:220px;height:262px;border-radius:10px;overflow:hidden;background:#141418;border:1px solid rgba(255,255,255,.22);box-shadow:0 14px 36px rgba(0,0,0,.78);z-index:20}
+#win{position:fixed;left:8px;bottom:10px;width:214px;height:256px;border-radius:10px;overflow:hidden;background:#141418;border:1px solid rgba(255,255,255,.22);box-shadow:0 14px 36px rgba(0,0,0,.78);z-index:20}
 #bar{height:22px;background:#1f1f25;border-bottom:1px solid rgba(255,255,255,.1);display:flex;align-items:center;gap:5px;padding:0 9px}
 .d{width:7px;height:7px;border-radius:50%}.r{background:#ef4444}.y{background:#f59e0b}.g{background:#22c55e}
 #bar span{margin-left:5px;font:500 10px/1 ui-monospace,monospace;color:#d4d4d8}
-#shopWrap{width:220px;height:240px;overflow:hidden;background:#111114}#shop{width:386px;height:422px;border:0;transform:scale(.57);transform-origin:0 0}
+#shopWrap{width:214px;height:234px;overflow:hidden;background:#111114}#shop{width:382px;height:418px;border:0;transform:scale(.56);transform-origin:0 0}
 #ptr{position:fixed;left:0;top:0;width:24px;height:24px;z-index:50;pointer-events:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.65));transform:translate(60px,580px)}
 #rip{position:fixed;left:0;top:0;width:34px;height:34px;border-radius:50%;border:2.5px solid #38bdf8;background:rgba(56,189,248,.18);z-index:45;pointer-events:none;opacity:0;transform:translate(-99px,-99px) scale(.2)}
 </style></head><body><iframe id="viewer" src="about:blank"></iframe>
@@ -57,7 +70,7 @@ const stageHtml = shopUrl => `<!doctype html><html><head><meta charset="utf-8"><
 
 const socialHtml = shotUrl => `<!doctype html><html><head><meta charset="utf-8"><style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{width:1280px;height:640px;overflow:hidden;background:radial-gradient(circle at 82% 15%,#1e293b 0%,#09090b 62%);color:#fafafa;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;padding:42px 46px;gap:36px}
+body{width:1280px;height:640px;overflow:hidden;background:radial-gradient(circle at 82% 15%,#2b1318 0%,#09090b 62%);color:#fafafa;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;padding:42px 46px;gap:36px}
 .left{width:485px;flex:none;display:flex;flex-direction:column;gap:20px}
 .tag{font:600 17px/1 ui-monospace,monospace;color:#38bdf8;letter-spacing:.04em;text-transform:uppercase}
 h1{font:800 58px/1.05 system-ui,-apple-system,sans-serif;letter-spacing:-.03em}
@@ -73,18 +86,18 @@ p{font:500 23px/1.38 system-ui,-apple-system,sans-serif;color:#d4d4d8}
 async function main() {
   await buildViewer({ root, env, quiet: true })
   run('npm', ['run', 'build', '--silent'], path.join(root, 'src', 'web'))
+  stageNeutralSample()
   run(dotnet, ['build', path.join(root, 'src', 'ClickToHandler.Collector'), '-c', 'Debug', '--nologo', '-v', 'q'])
-  run(dotnet, ['build', path.join(root, 'samples', 'MinimalApiSample'), '-c', 'Debug', '--nologo', '-v', 'q'])
 
   try { run('docker', ['rm', '-f', dbName]) } catch {}
   run('docker', ['run', '-d', '--rm', '--name', dbName, '-p', `127.0.0.1:${ports.db}:5432`,
     '-e', 'POSTGRES_USER=click_to_handler', '-e', 'POSTGRES_PASSWORD=click-to-handler-demo', '-e', 'POSTGRES_DB=click_to_handler_demo', 'postgres:18'])
-  for (let i = 0; i < 90; i++) {
+  for (let i = 0; i < 120; i++) {
     try { run('docker', ['exec', dbName, 'psql', '-U', 'click_to_handler', '-d', 'click_to_handler_demo', '-c', 'select 1']); break } catch {}
     await sleep(400)
   }
-  start(dotnet, ['run', '--no-build', '--project', path.join(root, 'samples', 'MinimalApiSample'), '--no-launch-profile'], {
-    env: { ...env, ASPNETCORE_URLS: `http://127.0.0.1:${ports.api}`, ASPNETCORE_ENVIRONMENT: 'Development',
+  start(dotnet, ['run', '--no-build', '--project', shopApiDir, '--no-launch-profile'], {
+    cwd: shopRoot, env: { ...env, NUGET_PACKAGES: path.join(tmpDir, 'pkgs'), ASPNETCORE_URLS: `http://127.0.0.1:${ports.api}`, ASPNETCORE_ENVIRONMENT: 'Development',
       ConnectionStrings__Shop: `Host=127.0.0.1;Port=${ports.db};Database=click_to_handler_demo;Username=click_to_handler;Password=click-to-handler-demo`,
       ClickToHandler__Endpoint: `http://127.0.0.1:${ports.collector}/v1/traces` },
   })
@@ -110,8 +123,7 @@ async function main() {
     await sleep(600)
 
     start(dotnet, ['run', '--no-build', '--project', path.join(root, 'src', 'ClickToHandler.Collector'), '--',
-      '--urls', `http://127.0.0.1:${ports.collector}`, '--source-root', path.join(root, 'samples'),
-      '--editor', 'vscode', '--editor-command', process.execPath])
+      '--urls', `http://127.0.0.1:${ports.collector}`, '--source-root', shopRoot, '--editor', 'vscode', '--editor-command', process.execPath])
     await waitHttp(`http://127.0.0.1:${ports.collector}/api/info`)
     await page.locator('#viewer').evaluate((el, url) => { el.src = url }, `http://127.0.0.1:${ports.collector}/`)
     const viewer = page.frameLocator('#viewer')
@@ -122,12 +134,13 @@ async function main() {
       await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2)
       await page.mouse.down(); await page.mouse.move(b.x + dx, b.y + b.height / 2, { steps: 6 }); await page.mouse.up()
     }
-    await drag('Resize activity list', 10); await drag('Resize inspector', -36); await sleep(200)
+    await drag('Resize activity list', 34); await drag('Resize inspector', -18); await sleep(200)
+
     let frameIdx = 0, pos = { x: 60, y: 580 }
     const snap = async () => page.screenshot({ path: path.join(tmpDir, `f${String(frameIdx++).padStart(4, '0')}.png`) })
     const hold = async n => { for (let i = 0; i < n; i++) { await snap(); await sleep(65) } }
     const setPtr = (x, y) => page.evaluate(([px, py]) => { document.getElementById('ptr').style.transform = `translate(${px}px,${py}px)` }, [x, y])
-    const moveTo = async (tx, ty, steps = 11) => {
+    const moveTo = async (tx, ty, steps = 10) => {
       const { x: sx, y: sy } = pos
       for (let i = 1; i <= steps; i++) {
         const t = i / steps, e = t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2
@@ -142,52 +155,44 @@ async function main() {
         }, [pos.x, pos.y, s, o]); await snap()
       }
     }
-    await setPtr(pos.x, pos.y); await hold(8)
-    const createBtn = shop.getByRole('button', { name: 'Create Order', exact: true })
-    const cb = await createBtn.boundingBox()
+
+    await setPtr(pos.x, pos.y); await hold(7)
+    const createBtn = shop.getByRole('button', { name: 'Create Order', exact: true }), cb = await createBtn.boundingBox()
     await moveTo(cb.x + cb.width * 0.55, cb.y + cb.height * 0.55, 10); await hold(2)
     await clickRipple(async () => {
       await createBtn.click()
-      await viewer.getByRole('main', { name: 'Trace' }).getByText('Create order', { exact: true }).waitFor({ timeout: 15_000 })
+      await viewer.getByRole('main', { name: 'Trace' }).getByText('Create order', { exact: true }).first().waitFor({ timeout: 15_000 })
       await viewer.getByRole('tree', { name: 'Execution tree' }).getByRole('treeitem').filter({ hasText: 'INSERT orders' }).waitFor({ timeout: 15_000 })
+      await viewer.getByRole('complementary', { name: 'Inspector' }).locator('.monaco-editor').filter({ hasText: 'CreateOrder' }).waitFor({ timeout: 15_000 })
     })
-    await hold(25)
-    const handlerRow = viewer.getByRole('tree', { name: 'Execution tree' }).getByRole('treeitem').filter({ hasText: 'handler' }).first()
-    const rb = await handlerRow.boundingBox()
-    await moveTo(rb.x + 125, rb.y + 13, 12); await hold(2)
+    await hold(34)
+    const oosBtn = shop.getByRole('button', { name: 'Create Order (out of stock)' }), oosb = await oosBtn.boundingBox()
+    await moveTo(oosb.x + oosb.width * 0.52, oosb.y + oosb.height * 0.55, 9); await hold(2)
     await clickRipple(async () => {
-      await handlerRow.click()
-      const insp = viewer.getByRole('complementary', { name: 'Inspector' })
-      await insp.locator('.monaco-editor').filter({ hasText: 'CreateOrder' }).waitFor({ timeout: 15_000 })
-      await insp.locator('.overflow-y-auto').evaluate(el => {
-        const btn = Array.from(el.querySelectorAll('button')).find(b => b.textContent?.includes('Open in VS Code'))
-        if (btn) el.scrollTop += btn.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom + 14
-      })
+      await oosBtn.click()
+      await viewer.getByRole('main', { name: 'Trace' }).getByText('Create order (out of stock)', { exact: true }).first().waitFor({ timeout: 15_000 })
+      await viewer.getByRole('complementary', { name: 'Inspector' }).getByRole('region', { name: 'Exception' }).filter({ hasText: 'Out of stock' }).waitFor({ timeout: 15_000 })
+      const ed = viewer.getByRole('complementary', { name: 'Inspector' }).locator('.monaco-editor')
+      await ed.filter({ hasText: 'CreateOrder' }).waitFor({ timeout: 15_000 })
+      const eb = await ed.boundingBox(); await page.mouse.move(eb.x + 80, eb.y + 40); await page.mouse.wheel(0, 170)
     })
-    await hold(25)
-    const openBtn = viewer.getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'Open in VS Code' })
-    const ob = await openBtn.boundingBox()
-    await moveTo(ob.x + ob.width * 0.52, ob.y + ob.height * 0.55, 10)
-    await page.mouse.move(ob.x + ob.width * 0.52, ob.y + ob.height * 0.55); await hold(18)
+    await hold(36)
+    const openBtn = viewer.getByRole('complementary', { name: 'Inspector' }).getByRole('button', { name: 'Open in VS Code' }), ob = await openBtn.boundingBox()
+    await moveTo(ob.x + ob.width * 0.52, ob.y + ob.height * 0.55, 12)
+    await page.mouse.move(ob.x + ob.width * 0.52, ob.y + ob.height * 0.55); await hold(14)
 
     fs.mkdirSync(path.join(root, 'docs', 'images'), { recursive: true })
-    const gifOut = path.join(root, 'docs', 'images', 'demo.gif')
-    const pal = path.join(tmpDir, 'palette.png')
-    run('ffmpeg', ['-y', '-framerate', '12', '-i', path.join(tmpDir, 'f%04d.png'),
-      '-vf', 'scale=1080:-1:flags=lanczos,palettegen=max_colors=192:stats_mode=diff', pal])
-    run('ffmpeg', ['-y', '-framerate', '12', '-i', path.join(tmpDir, 'f%04d.png'), '-i', pal,
-      '-lavfi', 'scale=1080:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle', '-loop', '0', gifOut])
-
-    const wide = await browser.newContext({ viewport: { width: 1200, height: 640 }, deviceScaleFactor: 2, colorScheme: 'dark' })
-    const wp = await wide.newPage()
+    const gifOut = path.join(root, 'docs', 'images', 'demo.gif'), pal = path.join(tmpDir, 'palette.png')
+    run('ffmpeg', ['-y', '-framerate', '12', '-i', path.join(tmpDir, 'f%04d.png'), '-vf', 'scale=1080:-1:flags=lanczos,palettegen=max_colors=256:stats_mode=full', pal])
+    run('ffmpeg', ['-y', '-framerate', '12', '-i', path.join(tmpDir, 'f%04d.png'), '-i', pal, '-lavfi', 'scale=1080:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=sierra2_4a:diff_mode=rectangle', '-loop', '0', gifOut])
+    const wide = await browser.newContext({ viewport: { width: 1200, height: 640 }, deviceScaleFactor: 2, colorScheme: 'dark' }), wp = await wide.newPage()
     await wp.goto(`http://127.0.0.1:${ports.collector}/`)
-    await wp.getByRole('tree', { name: 'Execution tree' }).getByRole('treeitem').filter({ hasText: 'INSERT orders' }).waitFor({ timeout: 15_000 })
-    const treeShot = await wp.getByRole('main', { name: 'Trace' }).screenshot()
-    await wide.close()
+    await wp.getByRole('main', { name: 'Trace' }).getByText('Create order (out of stock)', { exact: true }).first().waitFor({ timeout: 15_000 })
+    await wp.getByRole('complementary', { name: 'Inspector' }).getByRole('region', { name: 'Exception' }).waitFor({ timeout: 15_000 })
+    const treeShot = await wp.getByRole('main', { name: 'Trace' }).screenshot(); await wide.close()
     const card = await browser.newPage({ viewport: { width: 1280, height: 640 }, deviceScaleFactor: 1 })
     await card.setContent(socialHtml(`data:image/png;base64,${treeShot.toString('base64')}`))
     await card.screenshot({ path: path.join(root, 'docs', 'images', 'social-preview.png') })
-
     console.log(`demo.gif: ${(fs.statSync(gifOut).size / 1024).toFixed(0)} KB, ${frameIdx} frames (${(frameIdx / 12).toFixed(1)} s)`)
     console.log(`social-preview.png: ${(fs.statSync(path.join(root, 'docs', 'images', 'social-preview.png')).size / 1024).toFixed(0)} KB`)
   } finally { await browser.close(); server.close() }
