@@ -13,7 +13,7 @@ import { TopBar } from '@/components/TopBar'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { followTarget, hasServer, mergeSummaries } from '@/model/activity'
-import { formatMs, shortId } from '@/model/time'
+import { formatMs } from '@/model/time'
 import { defaultSelection, findNode } from '@/model/tree'
 import { useTheme } from '@/theme'
 
@@ -193,9 +193,6 @@ function TraceHeader({ summary, truncated }: { summary: TraceSummary; truncated:
         <StatusText summary={summary} />
         <span className="text-sm text-muted-foreground">
           {formatMs(summary.durationMs)} · {summary.spanCount} spans
-        </span>
-        <span className="ml-auto font-mono text-xs text-muted-foreground" title={summary.traceId}>
-          {shortId(summary.traceId)}
         </span>
       </div>
       {truncated && <p className="px-4 pb-2 text-xs text-gap">This trace reached the span limit; later spans were dropped.</p>}
