@@ -146,7 +146,7 @@ public static class TraceAnalyzer
             if (kind is "browser-request" or "http-client" && !childHasServer && nowNanos > span.EndUnixNano + ServerSpanGraceNanos)
                 (gaps ??= []).Add(new("no-server-span", NoServerSpan));
             if (kids.Length > 0 && UncoveredSorted(span, kids) is var ms and >= 1)
-                (gaps ??= []).Add(new("uncovered-time", $"{ms.ToString("0.0", CultureInfo.InvariantCulture)} ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran."));
+                (gaps ??= []).Add(new("uncovered-time", $"{ms.ToString("0.0", CultureInfo.InvariantCulture)} ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.", ms));
             if (kind == "endpoint" && code?.Evidence == "routing" && !childHasHandlerOrAction)
                 (gaps ??= []).Add(new("handler-not-recorded", HandlerNotRecorded));
 

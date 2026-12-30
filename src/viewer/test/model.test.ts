@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { NodeView, TraceSummary } from '../src/api/types'
 import { followTarget, hasServer, matchesTerm, MAX_TRACES, mergeSummaries, statusTone } from '../src/model/activity'
 import { clock, formatMs, offsetMs, shortId } from '../src/model/time'
-import { defaultSelection, findNode, indexTree, isError, rows, traceBounds } from '../src/model/tree'
+import { defaultSelection, findNode, indexTree, isError, rows, spansWithRecordedMethodBelow, traceBounds, treeSpanName } from '../src/model/tree'
 import { failure, heuristic, success, summaries } from './support'
 
 const summary = (traceId: string, startUnixNano: string, server = true): TraceSummary => ({
@@ -108,8 +108,38 @@ describe('tree', () => {
     for (let cur = index.parentById.get(database.span.spanId); cur; cur = index.parentById.get(cur.span.spanId)) chain.push(cur.kind)
     expect(chain.reverse()).toEqual(['interaction', 'browser-request', 'server', 'endpoint', 'handler'])
     expect(defaultSelection(success.roots)).toBe(handler.span.spanId)
-    // No executed method in the heuristic trace: the first server span is selected.
-    expect(findNode(heuristic.roots, defaultSelection(heuristic.roots)!)!.kind).toBe('server')
+    // No executed method in the heuristic trace, but the endpoint has a method from routing: pick it before the server span.
+    const heuristicEndpoint = rows(heuristic.roots, new Set(), 200).find(r => r.node.kind === 'endpoint')!.node
+    expect(defaultSelection(heuristic.roots)).toBe(heuristicEndpoint.span.spanId)
+    // Without any method identity at all, fall back to the first server span.
+    const stripCode = (n: NodeView): NodeView => ({ ...n, code: null, children: n.children.map(stripCode) })
+    const noCodeRoots = heuristic.roots.map(stripCode)
+    expect(findNode(noCodeRoots, defaultSelection(noCodeRoots)!)!.kind).toBe('server')
+  })
+
+  it('drops repeated kind prefixes for tree display without touching unrelated names', () => {
+    expect(treeSpanName('interaction', 'interaction: Create order')).toBe('Create order')
+    expect(treeSpanName('endpoint', 'endpoint POST /api/orders')).toBe('POST /api/orders')
+    expect(treeSpanName('endpoint', 'endpoint HTTP: POST /api/orders => CreateOrder')).toBe('POST /api/orders => CreateOrder')
+    expect(treeSpanName('endpoint', 'endpoint HTTP: POST /api/orders => CreateOrder', true)).toBe('POST /api/orders')
+    expect(treeSpanName('endpoint', 'endpoint POST /api/orders', true)).toBe('POST /api/orders')
+    expect(treeSpanName('handler', 'handler OrderEndpoints.CreateOrder', true)).toBe('OrderEndpoints.CreateOrder')
+    expect(treeSpanName('action', 'action OrdersController.Create')).toBe('OrdersController.Create')
+    expect(treeSpanName('internal', 'handler something')).toBe('handler something')
+    expect(treeSpanName('endpoint', 'HTTP: POST /api/orders')).toBe('HTTP: POST /api/orders')
+    expect(treeSpanName('handler', 'handler ')).toBe('handler ')
+  })
+
+  it('computes which spans have a handler or action below them in one pass', () => {
+    const withMethod = spansWithRecordedMethodBelow(success.roots)
+    const endpoint = rows(success.roots, new Set(), 200).find(r => r.node.kind === 'endpoint')!.node
+    const handler = rows(success.roots, new Set(), 200).find(r => r.node.kind === 'handler')!.node
+    expect(withMethod.has(endpoint.span.spanId)).toBe(true)
+    expect(withMethod.has(handler.span.spanId)).toBe(false)
+
+    const heuristicWithMethod = spansWithRecordedMethodBelow(heuristic.roots)
+    const heuristicEndpoint = rows(heuristic.roots, new Set(), 200).find(r => r.node.kind === 'endpoint')!.node
+    expect(heuristicWithMethod.has(heuristicEndpoint.span.spanId)).toBe(false)
   })
 
   it('stays fast on a 2,000-deep chain', () => {
@@ -123,6 +153,7 @@ describe('tree', () => {
     rows(roots, new Set(), 200, origin)
     findNode(roots, base.span.spanId)
     indexTree(roots)
+    spansWithRecordedMethodBelow(roots)
     defaultSelection(roots)
     expect(performance.now() - started).toBeLessThan(60)
   })

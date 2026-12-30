@@ -125,16 +125,75 @@ export function findNode(roots: NodeView[], spanId: string): NodeView | undefine
   return found
 }
 
-/** The first executed method if there is one (what the developer usually wants), else the first server span, else the first root. */
+/** Span IDs that have a recorded handler or action span anywhere below them. Iterative O(N) for the whole tree. */
+export function spansWithRecordedMethodBelow(roots: NodeView[]): Set<string> {
+  const nodes: NodeView[] = []
+  const parents: number[] = []
+  const nodeStack: NodeView[] = []
+  const parentStack: number[] = []
+  for (let i = roots.length - 1; i >= 0; i--) {
+    nodeStack.push(roots[i])
+    parentStack.push(-1)
+  }
+  while (nodeStack.length > 0) {
+    const node = nodeStack.pop()!
+    const parentIdx = parentStack.pop()!
+    const idx = nodes.length
+    nodes.push(node)
+    parents.push(parentIdx)
+    const children = node.children
+    for (let i = children.length - 1; i >= 0; i--) {
+      nodeStack.push(children[i])
+      parentStack.push(idx)
+    }
+  }
+  const hasBelow = new Uint8Array(nodes.length)
+  const result = new Set<string>()
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    if (hasBelow[i]) result.add(nodes[i].span.spanId)
+    const p = parents[i]
+    if (p >= 0 && (hasBelow[i] || nodes[i].kind === 'handler' || nodes[i].kind === 'action')) {
+      hasBelow[p] = 1
+    }
+  }
+  return result
+}
+
+/**
+ * Name shown in a tree row: drops a leading prefix that only repeats the kind tag already in front of it.
+ * The tooltip and inspector keep the recorded span name unchanged.
+ */
+export function treeSpanName(kind: string, name: string, hasRouteChip = false): string {
+  let stripped = name
+  if (kind === 'interaction' && name.startsWith('interaction: ')) {
+    stripped = name.slice('interaction: '.length)
+  } else if (kind === 'endpoint' && name.startsWith('endpoint ')) {
+    stripped = name.slice('endpoint '.length)
+    if (stripped.startsWith('HTTP: ')) stripped = stripped.slice('HTTP: '.length)
+  } else if (kind === 'handler' && name.startsWith('handler ')) {
+    stripped = name.slice('handler '.length)
+  } else if (kind === 'action' && name.startsWith('action ')) {
+    stripped = name.slice('action '.length)
+  }
+  if (kind === 'endpoint' && hasRouteChip) {
+    const arrow = stripped.indexOf(' => ')
+    if (arrow > 0) stripped = stripped.slice(0, arrow)
+  }
+  return stripped.length > 0 ? stripped : name
+}
+
+/** The first executed method if there is one (what the developer usually wants), else the first routing method, else the first server span, else the first root. */
 export function defaultSelection(roots: NodeView[]): string | undefined {
   let executed: string | undefined
+  let routing: string | undefined
   let firstServer: string | undefined
   walkTree(roots, node => {
     if (node.code?.evidence === 'executed') {
       executed = node.span.spanId
       return false
     }
+    if (routing === undefined && node.code?.evidence === 'routing') routing = node.span.spanId
     if (firstServer === undefined && node.kind === 'server') firstServer = node.span.spanId
   })
-  return executed ?? firstServer ?? roots[0]?.span.spanId
+  return executed ?? routing ?? firstServer ?? roots[0]?.span.spanId
 }

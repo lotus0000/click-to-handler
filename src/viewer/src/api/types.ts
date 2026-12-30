@@ -39,6 +39,7 @@ export interface CodeRef {
 export interface Gap {
   kind: string
   message: string
+  ms?: number | null
 }
 
 export interface NodeView {

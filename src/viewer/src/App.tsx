@@ -13,7 +13,7 @@ import { TopBar } from '@/components/TopBar'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { followTarget, hasServer, mergeSummaries } from '@/model/activity'
-import { formatMs, shortId } from '@/model/time'
+import { formatMs } from '@/model/time'
 import { defaultSelection, findNode } from '@/model/tree'
 import { useTheme } from '@/theme'
 
@@ -140,7 +140,7 @@ export function App({ live = signalRLive }: { live?: LiveSource }) {
         </p>
       )}
       <ResizablePanelGroup orientation="horizontal" defaultLayout={panes.defaultLayout} onLayoutChanged={panes.onLayoutChanged} className="min-h-0 flex-1">
-        <ResizablePanel id="activity" defaultSize="21" minSize={200} maxSize="40" className="flex min-h-0 flex-col">
+        <ResizablePanel id="activity" defaultSize="18" minSize={180} maxSize="40" className="flex min-h-0 flex-col">
         <ActivityList summaries={summaries} selected={traceId} filter={filter} onFilter={setFilter} onSelect={choose} />
         </ResizablePanel>
         <ResizableHandle withHandle aria-label="Resize activity list" />
@@ -174,7 +174,7 @@ export function App({ live = signalRLive }: { live?: LiveSource }) {
         </main>
         </ResizablePanel>
         <ResizableHandle withHandle aria-label="Resize inspector" />
-        <ResizablePanel id="inspector" defaultSize="30" minSize={300} maxSize="65" className="flex min-h-0 flex-col">
+        <ResizablePanel id="inspector" defaultSize="32" minSize={300} maxSize="65" className="flex min-h-0 flex-col">
           <Inspector view={shown} spanId={spanId} info={info} dark={theme.dark} onSelect={setSpanId} />
         </ResizablePanel>
       </ResizablePanelGroup>
@@ -193,9 +193,6 @@ function TraceHeader({ summary, truncated }: { summary: TraceSummary; truncated:
         <StatusText summary={summary} />
         <span className="text-sm text-muted-foreground">
           {formatMs(summary.durationMs)} · {summary.spanCount} spans
-        </span>
-        <span className="ml-auto font-mono text-xs text-muted-foreground" title={summary.traceId}>
-          {shortId(summary.traceId)}
         </span>
       </div>
       {truncated && <p className="px-4 pb-2 text-xs text-gap">This trace reached the span limit; later spans were dropped.</p>}

@@ -2,6 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { App } from '../src/App'
+import { shortId } from '../src/model/time'
 import { failure, FakeLive, heuristic, info, stubCollector, success, summaries } from './support'
 
 const activity = () => screen.getByRole('complementary', { name: 'Recent activity' })
@@ -14,17 +15,20 @@ describe('app', () => {
     render(<App live={new FakeLive()} />)
 
     await waitFor(() => expect(within(activity()).getByText(`${summaries.length} traces`)).toBeInTheDocument())
-    await waitFor(() => expect(within(header()).getByText('Refresh')).toBeInTheDocument())
+    await waitFor(() => expect(within(header()).getAllByText('Refresh')[0]).toBeInTheDocument())
     expect(screen.getByText('click-to-handler')).toBeInTheDocument()
     expect(await screen.findByText(`v${info.version}`)).toBeInTheDocument()
     expect(row('Refresh')).toHaveAttribute('aria-current', 'true')
+    expect(within(header()).queryByTitle(heuristic.summary.traceId)).toBeNull()
+    expect(within(header()).queryByText(shortId(heuristic.summary.traceId))).toBeNull()
+    expect(within(activity()).getByTitle(heuristic.summary.traceId)).toBeInTheDocument()
   })
 
   it('choosing a trace pins it until Follow latest is turned back on', async () => {
     stubCollector()
     const live = new FakeLive()
     render(<App live={live} />)
-    await waitFor(() => expect(within(header()).getByText('Refresh')).toBeInTheDocument())
+    await waitFor(() => expect(within(header()).getAllByText('Refresh')[0]).toBeInTheDocument())
 
     await userEvent.click(row('500'))
     await waitFor(() => expect(within(header()).getByText('500')).toBeInTheDocument())
@@ -34,7 +38,7 @@ describe('app', () => {
     expect(within(header()).getByText('500')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: /Follow latest/ }))
-    await waitFor(() => expect(within(header()).getByText('Refresh')).toBeInTheDocument())
+    await waitFor(() => expect(within(header()).getAllByText('Refresh')[0]).toBeInTheDocument())
   })
 
   it('a live update of the selected trace refetches it and keeps the selected span', async () => {
@@ -83,7 +87,7 @@ describe('app', () => {
       },
     })
     render(<App live={new FakeLive()} />)
-    await waitFor(() => expect(within(header()).getByText('Refresh')).toBeInTheDocument())
+    await waitFor(() => expect(within(header()).getAllByText('Refresh')[0]).toBeInTheDocument())
 
     await userEvent.click(row('500'))
     await userEvent.click(row('201'))
