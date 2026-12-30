@@ -3,7 +3,7 @@ import { SpanStatusCode } from '@opentelemetry/api'
 import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { afterEach, describe, expect, it } from 'vitest'
 import { instrumentAxios, trackInteraction } from '../src/index'
-import { named, parentId, start } from './support'
+import { installFakeXhr, named, parentId, start } from './support'
 
 function fakeAxios(baseURL?: string) {
   const seen: InternalAxiosRequestConfig[] = []
@@ -25,7 +25,14 @@ function fakeAxios(baseURL?: string) {
 
 describe('Axios', () => {
   let current: ReturnType<typeof start> | undefined
-  afterEach(async () => { await current?.stop(); current = undefined })
+  let xhr: ReturnType<typeof installFakeXhr> | undefined
+  afterEach(async () => {
+    await current?.stop()
+    current = undefined
+    xhr?.restore()
+    xhr = undefined
+    document.body.innerHTML = ''
+  })
 
   it('requests made with ix.axiosConfig() are linked explicitly', async () => {
     current = start()
@@ -119,5 +126,36 @@ describe('Axios', () => {
 
     expect(seen[0].headers.get('traceparent')).toBeFalsy()
     expect(named(current.spans(), 'GET /v1/items')).toHaveLength(0)
+  })
+
+  it('plain axios.create() with the XHR adapter is linked after a click without instrumentAxios', async () => {
+    xhr = installFakeXhr()
+    current = start()
+    const api = axios.create({ adapter: 'xhr' })
+    document.body.innerHTML = '<button>Refresh</button>'
+    document.querySelector('button')!.click()
+
+    await api.get('/api/orders')
+
+    const [interaction] = named(current.spans(), 'interaction: Refresh')
+    const [client] = named(current.spans(), 'GET /api/orders')
+    expect(interaction.attributes['click_to_handler.correlation']).toBe('heuristic')
+    expect(parentId(client)).toBe(interaction.spanContext().spanId)
+    expect(xhr.calls[0].headers.get('traceparent')).toContain(interaction.spanContext().traceId)
+  })
+
+  it('an instrumentAxios instance using XHR gives one request span, not two', async () => {
+    xhr = installFakeXhr()
+    current = start()
+    const api = axios.create({ adapter: 'xhr' })
+    instrumentAxios(api)
+    document.body.innerHTML = '<button>Refresh</button>'
+    document.querySelector('button')!.click()
+
+    await api.get('/api/orders')
+
+    expect(named(current.spans(), 'GET /api/orders')).toHaveLength(1)
+    expect(named(current.spans(), 'interaction: Refresh')).toHaveLength(1)
+    expect(xhr.calls[0].headers.get('traceparent')).not.toBeNull()
   })
 })

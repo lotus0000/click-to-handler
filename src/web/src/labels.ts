@@ -7,6 +7,11 @@ export function labelOf(element: Element, kind: 'click' | 'submit', textLabels: 
   if (explicit) return { label: explicit, source: 'data-click-to-handler' }
   const aria = element.getAttribute('aria-label')
   if (aria) return { label: aria, source: 'aria-label' }
+  if (element instanceof HTMLInputElement && (element.type === 'checkbox' || element.type === 'radio')) {
+    const labelled = element.labels && element.labels.length > 0 ? element.labels[0] : null
+    const text = (labelled?.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40)
+    if (text) return { label: text, source: 'label' }
+  }
   if (kind === 'submit') {
     const name = element.getAttribute('name') || element.id
     return { label: name ? `form ${name}` : 'form', source: 'form-name' }

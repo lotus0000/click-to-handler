@@ -54,6 +54,12 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
   // Whatever fetch the page has now (possibly the app's own wrapper) is what click-to-handler calls.
   const original: Fetch = window.fetch
   const exporter = exporterFetch(original)
+  // Same for XMLHttpRequest: wrap whatever the page already installed.
+  const originalOpen = XMLHttpRequest.prototype.open
+  const originalSetRequestHeader = XMLHttpRequest.prototype.setRequestHeader
+  const originalSend = XMLHttpRequest.prototype.send
+  type XhrMeta = { method: string; url: string; headers: Record<string, string>; gen: number }
+  const xhrMeta = new WeakMap<XMLHttpRequest, XhrMeta>()
 
   const resolve = (input: RequestInfo | URL) => new URL(input instanceof Request ? input.url : String(input), location.href)
   const traceable = (url: URL) =>
@@ -69,7 +75,7 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
 
   function onInteraction(event: Event, kind: 'click' | 'submit') {
     const target = event.target instanceof Element ? event.target : null
-    const element = kind === 'submit' ? target : target?.closest('[data-click-to-handler],button,a,[role=button],input[type=submit],input[type=button]')
+    const element = kind === 'submit' ? target : target?.closest('[data-click-to-handler],button,a,summary,input[type=submit],input[type=button],input[type=checkbox],input[type=radio],[role=button],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=tab],[role=option],[role=switch],[role=checkbox],[role=radio],[role=link]')
     if (!element) return
     const submitter = kind === 'submit' ? (event as SubmitEvent).submitter : null
     const { label, source } = submitter ? labelOf(submitter, 'click', textLabels) : labelOf(element, kind, textLabels)
@@ -182,9 +188,76 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
 
   // The patch keeps OpenTelemetry's `__original` convention so the OTLP exporter bypasses it.
   const patched = Object.assign(((input: RequestInfo | URL, init?: RequestInit) => heuristicFetch(input, init)) as Fetch, { __original: exporter.fetch })
+
+  const patchedOpen = function (this: XMLHttpRequest, ...args: unknown[]) {
+    const result = (originalOpen as (...openArgs: unknown[]) => void).apply(this, args)
+    try {
+      const previous = xhrMeta.get(this)
+      xhrMeta.set(this, {
+        method: String(args[0] ?? 'GET').toUpperCase(),
+        url: String(args[1] ?? ''),
+        headers: {},
+        gen: (previous?.gen ?? 0) + 1,
+      })
+    } catch {
+      // Reading the URL after a successful open must never throw.
+    }
+    return result
+  } as typeof originalOpen
+
+  const patchedSetRequestHeader = function (this: XMLHttpRequest, name: string, value: string) {
+    const result = originalSetRequestHeader.call(this, name, value)
+    try {
+      const meta = xhrMeta.get(this)
+      if (meta) meta.headers[String(name).toLowerCase()] = String(value)
+    } catch {
+      // Header bookkeeping must not change setRequestHeader's own result.
+    }
+    return result
+  }
+
+  const patchedSend = function (this: XMLHttpRequest, ...args: unknown[]) {
+    const recent = recentPending()
+    const meta = xhrMeta.get(this)
+    const pass = () => (originalSend as (...sendArgs: unknown[]) => void).apply(this, args)
+    if (!recent || !meta) return pass()
+    let url: URL
+    try {
+      url = new URL(meta.url, location.href)
+    } catch {
+      return pass()
+    }
+    if (meta.headers.traceparent || !traceable(url)) return pass()
+    const span = startClient(heuristicSpan(recent), 'heuristic', meta.method, url)
+    const carrier = traceHeaders(span)
+    for (const [key, value] of Object.entries(carrier)) originalSetRequestHeader.call(this, key, value)
+    const gen = meta.gen
+    let ended = false
+    const finish = (status: number, error?: unknown) => {
+      if (ended) return
+      const current = xhrMeta.get(this)
+      if (current && current.gen !== gen) return
+      ended = true
+      endClient(span, status, error)
+    }
+    this.addEventListener('load', () => finish(this.status))
+    this.addEventListener('error', () => finish(0, 'error'))
+    this.addEventListener('timeout', () => finish(0, 'timeout'))
+    this.addEventListener('abort', () => finish(0, 'abort'))
+    try {
+      return pass()
+    } catch (error) {
+      finish(0, error)
+      throw error
+    }
+  } as typeof originalSend
+
   document.addEventListener('click', onClick, { capture: true, passive: true })
   document.addEventListener('submit', onSubmit, { capture: true, passive: true })
   window.fetch = patched
+  XMLHttpRequest.prototype.open = patchedOpen
+  XMLHttpRequest.prototype.setRequestHeader = patchedSetRequestHeader
+  XMLHttpRequest.prototype.send = patchedSend
   setRuntime(runtime)
 
   const handle: ClickToHandlerHandle = {
@@ -193,6 +266,9 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
       document.removeEventListener('click', onClick, { capture: true })
       document.removeEventListener('submit', onSubmit, { capture: true })
       if (window.fetch === patched) window.fetch = original
+      if (XMLHttpRequest.prototype.open === patchedOpen) XMLHttpRequest.prototype.open = originalOpen
+      if (XMLHttpRequest.prototype.setRequestHeader === patchedSetRequestHeader) XMLHttpRequest.prototype.setRequestHeader = originalSetRequestHeader
+      if (XMLHttpRequest.prototype.send === patchedSend) XMLHttpRequest.prototype.send = originalSend
       exporter.frame?.remove()
       setRuntime(undefined)
       active = undefined
