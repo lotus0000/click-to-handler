@@ -515,6 +515,16 @@ async function main() {
 
     // 4. Start Postgres in Docker (one container per database port).
     console.log(`demo: starting Postgres for the sample (Docker, port ${dbPort})...`)
+    let hasPostgresImage = false
+    try {
+      await runCapture(dockerBin, ['image', 'inspect', 'postgres:18'])
+      hasPostgresImage = true
+    } catch (err) {
+      if (isAbortError(err)) throw err
+    }
+    if (!hasPostgresImage) {
+      console.log('demo: pulling postgres:18 for the first time (~170 MB download, ~690 MB on disk); this may take a minute...')
+    }
     try {
       await runCapture(dockerBin, ['rm', '-f', dbContainer])
     } catch (err) {
