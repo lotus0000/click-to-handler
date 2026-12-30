@@ -41,6 +41,15 @@ export type XhrCall = { method: string; url: string; headers: Headers; openArgCo
 type FakeXhr = XMLHttpRequest & {
   __xhr?: XhrCall
   __aborted?: boolean
+  __inFlight?: boolean
+  __token?: object
+}
+
+function invalidState(kind: 'send' | 'setRequestHeader') {
+  return new DOMException(
+    `Failed to execute '${kind}' on 'XMLHttpRequest': The object's state must be OPENED.`,
+    'InvalidStateError',
+  )
 }
 
 /**
@@ -57,6 +66,9 @@ export function installFakeXhr() {
 
   proto.open = function (this: FakeXhr, method: string, url: string | URL, ...rest: unknown[]) {
     const result = (nativeOpen as (...args: unknown[]) => void).apply(this, [method, url, ...rest])
+    // A second open() while a request is running cancels it and fires no abort event.
+    this.__inFlight = false
+    this.__token = {}
     this.__xhr = {
       method: String(method).toUpperCase(),
       url: String(url),
@@ -69,19 +81,24 @@ export function installFakeXhr() {
   } as typeof proto.open
 
   proto.setRequestHeader = function (this: FakeXhr, name: string, value: string) {
+    if (this.__inFlight) throw invalidState('setRequestHeader')
     nativeSet.call(this, name, value)
     this.__xhr?.headers.set(name, value)
   }
 
   proto.send = function (this: FakeXhr, _body?: Document | XMLHttpRequestBodyInit | null) {
+    if (this.__inFlight) throw invalidState('send')
     const call = this.__xhr
     if (call) calls.push({ ...call, headers: new Headers(call.headers), openArgs: [...call.openArgs] })
     const url = call?.url ?? ''
     if (url.includes('/send-throws')) throw new Error('send failed')
     const xhr = this
+    const token = this.__token
+    this.__inFlight = true
     queueMicrotask(() => {
-      if (xhr.__aborted) return
+      if (xhr.__aborted || xhr.__token !== token) return
       const done = (type: 'load' | 'error' | 'timeout', status: number) => {
+        xhr.__inFlight = false
         Object.defineProperty(xhr, 'status', { configurable: true, get: () => status })
         Object.defineProperty(xhr, 'statusText', { configurable: true, get: () => (status ? 'OK' : '') })
         Object.defineProperty(xhr, 'responseText', { configurable: true, get: () => '{}' })
@@ -101,6 +118,7 @@ export function installFakeXhr() {
 
   proto.abort = function (this: FakeXhr) {
     this.__aborted = true
+    this.__inFlight = false
     this.dispatchEvent(new ProgressEvent('abort'))
     this.dispatchEvent(new ProgressEvent('loadend'))
   }

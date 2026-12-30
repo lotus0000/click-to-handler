@@ -202,6 +202,17 @@ describe('heuristic correlation', () => {
     expect(named(current.spans(), 'interaction: button')).toHaveLength(1)
   })
 
+  it('textLabels: false does not record checkbox label text', async () => {
+    current = start({ textLabels: false })
+    document.body.innerHTML = '<label>Jane Example <input type="checkbox"></label>'
+    document.querySelector('input')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+
+    await fetch('/api/x')
+
+    expect(named(current.spans(), 'interaction: input')).toHaveLength(1)
+    expect(JSON.stringify(current.spans().map(s => ({ name: s.name, attributes: s.attributes })))).not.toContain('Jane Example')
+  })
+
   it('form submits use the submitter text, or the form name without one', async () => {
     current = start()
     document.body.innerHTML = '<form name="login"><input name="email"><button type="submit">Sign in</button></form>'

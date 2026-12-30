@@ -58,7 +58,7 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
   const originalOpen = XMLHttpRequest.prototype.open
   const originalSetRequestHeader = XMLHttpRequest.prototype.setRequestHeader
   const originalSend = XMLHttpRequest.prototype.send
-  type XhrMeta = { method: string; url: string; headers: Record<string, string>; gen: number }
+  type XhrMeta = { method: string; url: string; hasTraceparent: boolean; sent: boolean; finish?: (status: number, error?: unknown) => void }
   const xhrMeta = new WeakMap<XMLHttpRequest, XhrMeta>()
 
   const resolve = (input: RequestInfo | URL) => new URL(input instanceof Request ? input.url : String(input), location.href)
@@ -190,14 +190,15 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
   const patched = Object.assign(((input: RequestInfo | URL, init?: RequestInit) => heuristicFetch(input, init)) as Fetch, { __original: exporter.fetch })
 
   const patchedOpen = function (this: XMLHttpRequest, ...args: unknown[]) {
+    const previous = xhrMeta.get(this)
     const result = (originalOpen as (...openArgs: unknown[]) => void).apply(this, args)
     try {
-      const previous = xhrMeta.get(this)
+      previous?.finish?.(0, 'abort')
       xhrMeta.set(this, {
         method: String(args[0] ?? 'GET').toUpperCase(),
         url: String(args[1] ?? ''),
-        headers: {},
-        gen: (previous?.gen ?? 0) + 1,
+        hasTraceparent: false,
+        sent: false,
       })
     } catch {
       // Reading the URL after a successful open must never throw.
@@ -209,7 +210,7 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
     const result = originalSetRequestHeader.call(this, name, value)
     try {
       const meta = xhrMeta.get(this)
-      if (meta) meta.headers[String(name).toLowerCase()] = String(value)
+      if (meta && String(name).toLowerCase() === 'traceparent') meta.hasTraceparent = true
     } catch {
       // Header bookkeeping must not change setRequestHeader's own result.
     }
@@ -220,6 +221,8 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
     const recent = recentPending()
     const meta = xhrMeta.get(this)
     const pass = () => (originalSend as (...sendArgs: unknown[]) => void).apply(this, args)
+    if (meta?.sent) return pass()
+    if (meta) meta.sent = true
     if (!recent || !meta) return pass()
     let url: URL
     try {
@@ -227,24 +230,25 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
     } catch {
       return pass()
     }
-    if (meta.headers.traceparent || !traceable(url)) return pass()
+    if (meta.hasTraceparent || !traceable(url)) return pass()
     const span = startClient(heuristicSpan(recent), 'heuristic', meta.method, url)
     const carrier = traceHeaders(span)
-    for (const [key, value] of Object.entries(carrier)) originalSetRequestHeader.call(this, key, value)
-    const gen = meta.gen
+    const listeners = new AbortController()
     let ended = false
     const finish = (status: number, error?: unknown) => {
       if (ended) return
-      const current = xhrMeta.get(this)
-      if (current && current.gen !== gen) return
       ended = true
+      listeners.abort()
+      if (meta.finish === finish) meta.finish = undefined
       endClient(span, status, error)
     }
-    this.addEventListener('load', () => finish(this.status))
-    this.addEventListener('error', () => finish(0, 'error'))
-    this.addEventListener('timeout', () => finish(0, 'timeout'))
-    this.addEventListener('abort', () => finish(0, 'abort'))
+    meta.finish = finish
+    this.addEventListener('load', () => finish(this.status), { signal: listeners.signal })
+    this.addEventListener('error', () => finish(0, 'error'), { signal: listeners.signal })
+    this.addEventListener('timeout', () => finish(0, 'timeout'), { signal: listeners.signal })
+    this.addEventListener('abort', () => finish(0, 'abort'), { signal: listeners.signal })
     try {
+      for (const [key, value] of Object.entries(carrier)) originalSetRequestHeader.call(this, key, value)
       return pass()
     } catch (error) {
       finish(0, error)

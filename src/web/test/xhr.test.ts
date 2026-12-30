@@ -178,6 +178,45 @@ describe('XMLHttpRequest heuristic correlation', () => {
     expect(probe.__xhr?.openArgs).toEqual(['GET', '/api/orders', true, 'user', 'secret'])
   })
 
+  it('a second send() throws the browser send error and leaves one finished span', async () => {
+    current = start()
+    button().click()
+    const xhrObj = new XMLHttpRequest()
+    xhrObj.open('GET', '/api/orders')
+    const done = new Promise<void>(resolve => xhrObj.addEventListener('load', () => resolve()))
+    xhrObj.send()
+
+    expect(() => xhrObj.send()).toThrow(/Failed to execute 'send'/)
+    await done
+
+    const spans = named(current.spans(), 'GET /api/orders')
+    expect(spans).toHaveLength(1)
+    expect(spans[0].ended).toBe(true)
+    expect(spans[0].attributes['http.response.status_code']).toBe(200)
+  })
+
+  it('open() during a running request ends the first span as abort', async () => {
+    current = start()
+    button().click()
+    const xhrObj = new XMLHttpRequest()
+    xhrObj.open('GET', '/api/first')
+    xhrObj.send()
+    xhrObj.open('GET', '/api/second')
+    const done = new Promise<void>(resolve => xhrObj.addEventListener('load', () => resolve()))
+    xhrObj.send()
+    await done
+
+    const first = named(current.spans(), 'GET /api/first')
+    const second = named(current.spans(), 'GET /api/second')
+    expect(first).toHaveLength(1)
+    expect(second).toHaveLength(1)
+    expect(first[0].ended).toBe(true)
+    expect(first[0].status.code).toBe(SpanStatusCode.ERROR)
+    expect(first[0].status.message).toBe('abort')
+    expect(second[0].ended).toBe(true)
+    expect(second[0].attributes['http.response.status_code']).toBe(200)
+  })
+
   it('if the original send throws, the span ends and the error is rethrown', async () => {
     current = start()
     button().click()
