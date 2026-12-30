@@ -1,14 +1,27 @@
+using System.Reflection;
 using ClickToHandler.Collector.Api;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace ClickToHandler.Collector;
 
 public static class CollectorApp
 {
-    public const string Version = "0.2.0";
+    public static readonly string Version = ReadVersion();
     public const string IngestCors = "otlp-ingest";
+
+    private static string ReadVersion()
+    {
+        var raw = typeof(CollectorApp).Assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+            ?? typeof(CollectorApp).Assembly.GetName().Version?.ToString(3)
+            ?? "0.0.0";
+        var plus = raw.IndexOf('+');
+        return plus >= 0 ? raw[..plus] : raw;
+    }
 
     public static readonly IReadOnlyDictionary<string, string> Switches = new Dictionary<string, string>
     {
@@ -21,6 +34,9 @@ public static class CollectorApp
 
     public static WebApplication Create(string[] args, Action<WebApplicationBuilder>? configure = null)
     {
+        CollectorCli.ValidateOptions(args);
+        var started = false;
+
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             Args = args,
@@ -28,6 +44,10 @@ public static class CollectorApp
             WebRootPath = Path.Combine(AppContext.BaseDirectory, "wwwroot"),
         });
         builder.Configuration.AddCommandLine(args, Switches.ToDictionary());
+        builder.Logging.SetMinimumLevel(LogLevel.Warning);
+        // Suppress Host's startup bind-failure stack trace while starting; once running, let Host log failing services.
+        builder.Logging.AddFilter("Microsoft.Extensions.Hosting.Internal.Host", level => started && level >= LogLevel.Warning);
+        builder.Services.Configure<ConsoleLifetimeOptions>(o => o.SuppressStatusMessages = true);
         configure?.Invoke(builder);
 
         var options = CollectorOptions.From(builder.Configuration, Directory.GetCurrentDirectory());
@@ -53,6 +73,7 @@ public static class CollectorApp
         });
 
         var app = builder.Build();
+        app.Lifetime.ApplicationStarted.Register(() => Volatile.Write(ref started, true));
         if (options.PathBase is { } pathBase) app.UsePathBase(pathBase);
         // WebApplication adds routing at the very start unless it is added explicitly; it must run after the path base.
         app.UseRouting();

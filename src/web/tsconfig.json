@@ -11,7 +11,8 @@
     "types": ["vite/client"],
     "paths": {
       "click-to-handler": ["./src/index.ts"],
-      "click-to-handler/runtime": ["./src/runtime.ts"]
+      "click-to-handler/runtime": ["./src/runtime.ts"],
+      "click-to-handler/vite": ["./src/vite.ts"]
     }
   },
   "include": ["src", "test"]

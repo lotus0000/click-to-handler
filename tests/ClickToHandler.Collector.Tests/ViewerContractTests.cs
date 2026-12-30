@@ -80,7 +80,8 @@ public sealed class ViewerContractTests : IDisposable
             .Replace(JsonEncodedText.Encode(_root).ToString(), "/repo")
             .Replace(_root, "/repo")
             .Replace(mvid, Mvid)
-            .Replace(JsonEncodedText.Encode(Environment.ProcessPath!).ToString(), "/usr/bin/editor");
+            .Replace(JsonEncodedText.Encode(Environment.ProcessPath!).ToString(), "/usr/bin/editor")
+            .Replace($"\"version\":\"{CollectorApp.Version}\"", "\"version\":\"0.0.0-fixture\"");
         var node = JsonNode.Parse(fixedText)!;
         NormalizeRepoPaths(node);
         var options = new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, NewLine = "\n" };

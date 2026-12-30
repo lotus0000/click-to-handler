@@ -2,8 +2,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>ClickToHandler.AspNetCore</PackageId>
-    <Version>0.2.0</Version>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>aspnetcore;opentelemetry;tracing;debugging;devtools;minimal-api;react</PackageTags>
     <Description>Development-only click-to-handler integration for ASP.NET Core. Reference it in Debug builds only.</Description>
   </PropertyGroup>
   <ItemGroup>
@@ -14,5 +13,9 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ClickToHandler.AspNetCore.Tests" />
     <InternalsVisibleTo Include="ClickToHandler.Benchmarks" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="buildTransitive/ClickToHandler.AspNetCore.targets" Pack="true" PackagePath="buildTransitive/" />
+    <None Include="buildTransitive/ClickToHandler.AspNetCore.targets" Pack="true" PackagePath="build/" />
   </ItemGroup>
 </Project>

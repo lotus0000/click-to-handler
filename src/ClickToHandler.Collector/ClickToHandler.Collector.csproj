@@ -3,9 +3,9 @@
     <IsPackable>true</IsPackable>
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>click-to-handler</ToolCommandName>
+    <RollForward>Major</RollForward>
     <PackageId>ClickToHandler</PackageId>
-    <Version>0.2.0</Version>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>dotnet-tool;opentelemetry;otlp;tracing;debugging;devtools;aspnetcore;react</PackageTags>
     <Description>click-to-handler collector and viewer (local development tool).</Description>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <Content Update="wwwroot/**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="THIRD-PARTY-NOTICES.txt" Pack="true" PackagePath="" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ClickToHandler.Collector.Tests" />

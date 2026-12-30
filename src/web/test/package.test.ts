@@ -11,7 +11,7 @@ const tsc = fileURLToPath(new URL('../node_modules/typescript/bin/tsc', import.m
 describe('published package', () => {
   it('every entry point loads in Node ESM', () => {
     execFileSync(process.execPath, [tsc, '-p', 'tsconfig.build.json'], { cwd: pkg })
-    const script = "for (const e of ['click-to-handler', 'click-to-handler/runtime', 'click-to-handler/axios']) await import(e); console.log('ok')"
+    const script = "for (const e of ['click-to-handler', 'click-to-handler/runtime', 'click-to-handler/axios', 'click-to-handler/vite']) await import(e); console.log('ok')"
     expect(execFileSync(process.execPath, ['--input-type=module', '-e', script], { cwd: pkg, encoding: 'utf8' }).trim()).toBe('ok')
   }, 60_000)
 })

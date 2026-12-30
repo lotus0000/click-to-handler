@@ -12,8 +12,11 @@ public sealed class EditorLauncher
     [
         ("code-server", "code-server"),
         ("vscode", "code"),
+        ("cursor", "cursor"),
         ("rider", "rider"),
     ];
+
+    private static readonly char[] CmdMetaChars = ['&', '|', '<', '>', '^', '%', '"', '!', '\r', '\n'];
 
     public required string Kind { get; init; }
     public required string? Executable { get; init; }
@@ -34,7 +37,10 @@ public sealed class EditorLauncher
             var resolvedExplicit = Path.IsPathRooted(explicitCommand)
                 ? explicitCommand
                 : FindOnPath(explicitCommand, path, pathExt, windows);
-            return new EditorLauncher { Kind = options.EditorKind, Executable = resolvedExplicit, Timeout = timeout };
+            var resolvedKind = options.EditorKind == "auto"
+                ? InferKindFromCommand(resolvedExplicit ?? explicitCommand)
+                : options.EditorKind;
+            return new EditorLauncher { Kind = resolvedKind, Executable = resolvedExplicit, Timeout = timeout };
         }
 
         if (options.EditorKind == "auto")
@@ -47,9 +53,30 @@ public sealed class EditorLauncher
             return new EditorLauncher { Kind = "auto", Executable = null, Timeout = timeout };
         }
 
-        var name = options.EditorKind switch { "rider" => "rider", "vscode" => "code", _ => "code-server" };
+        var name = options.EditorKind switch { "rider" => "rider", "vscode" => "code", "cursor" => "cursor", _ => options.EditorKind };
         var resolved = FindOnPath(name, path, pathExt, windows);
         return new EditorLauncher { Kind = options.EditorKind, Executable = resolved, Timeout = timeout };
+    }
+
+    internal static string InferKindFromCommand(string command)
+    {
+        var lastSep = command.LastIndexOfAny(['/', '\\']);
+        var fileName = lastSep >= 0 ? command[(lastSep + 1)..] : command;
+        var stem = Path.GetFileNameWithoutExtension(fileName).ToLowerInvariant();
+        if (stem.Length == 0) return "auto";
+        if (stem.StartsWith("rider", StringComparison.Ordinal)) return "rider";
+        if (stem == "code") return "vscode";
+        return stem;
+    }
+
+    internal static string? CheckUnsafeBatchPath(string? executable, string file, int line, bool windows)
+    {
+        if (!windows || string.IsNullOrEmpty(executable)) return null;
+        var ext = Path.GetExtension(executable);
+        if (!ext.Equals(".cmd", StringComparison.OrdinalIgnoreCase) && !ext.Equals(".bat", StringComparison.OrdinalIgnoreCase))
+            return null;
+        if (file.IndexOfAny(CmdMetaChars) < 0) return null;
+        return $"This path contains characters that Windows would run as a command. Copy the path instead: {file}:{line}";
     }
 
     /// <summary>
@@ -73,6 +100,8 @@ public sealed class EditorLauncher
             return (false, Kind == "auto"
                 ? $"No editor is available. Copy the path instead: {file}:{line}"
                 : $"No editor is available (kind '{Kind}'). Copy the path instead: {file}:{line}");
+        if (CheckUnsafeBatchPath(Executable, file, line, OperatingSystem.IsWindows()) is { } unsafeMessage)
+            return (false, unsafeMessage);
         var start = new ProcessStartInfo(Executable!) { UseShellExecute = false, RedirectStandardError = true, RedirectStandardOutput = true };
         foreach (var argument in Kind == "rider" ? ["--line", line.ToString(), file] : new[] { "-r", "-g", $"{file}:{line}" })
             start.ArgumentList.Add(argument);

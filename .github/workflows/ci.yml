@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -68,6 +69,9 @@ jobs:
         with:
           node-version: '24'
 
+      - name: Check version sync
+        run: scripts/check-version.sh
+
       - name: Build and test click-to-handler
         working-directory: src/web
         run: |
@@ -105,8 +109,17 @@ jobs:
           --filter-not-class ClickToHandler.AspNetCore.Tests.DatabaseSpanTests
           --filter-not-class Samples.Tests.MinimalApiSampleTests
 
+      - name: Pack packages
+        run: scripts/pack-local.sh
+
       - name: Verify release builds
-        run: scripts/verify-release.sh
+        run: CLICK_TO_HANDLER_SKIP_PACK=1 scripts/verify-release.sh
 
       - name: Verify packed tool
-        run: scripts/verify-tool.sh
+        run: CLICK_TO_HANDLER_SKIP_PACK=1 scripts/verify-tool.sh
+
+      - name: Verify third-party notices
+        run: node scripts/generate-third-party-notices.mjs --check
+
+      - name: Verify new app
+        run: CLICK_TO_HANDLER_SKIP_PACK=1 tests/new-app/run.sh

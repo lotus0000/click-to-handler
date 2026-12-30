@@ -1,6 +1,3 @@
-#if CLICK_TO_HANDLER
-using ClickToHandler.AspNetCore;
-#endif
 using MinimalApiSample.Data;
 using MinimalApiSample.Orders;
 using Npgsql;

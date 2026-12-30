@@ -210,8 +210,9 @@ public sealed class EditorTests : IDisposable
     }
 
     [Theory]
-    [InlineData(new[] { "code-server", "code", "rider" }, "code-server", "code-server")]
-    [InlineData(new[] { "code", "rider" }, "vscode", "code")]
+    [InlineData(new[] { "code-server", "code", "cursor", "rider" }, "code-server", "code-server")]
+    [InlineData(new[] { "code", "cursor", "rider" }, "vscode", "code")]
+    [InlineData(new[] { "cursor", "rider" }, "cursor", "cursor")]
     [InlineData(new[] { "rider" }, "rider", "rider")]
     public void Auto_editor_picks_the_first_installed_editor_in_order(string[] installed, string expectedKind, string expectedCommand)
     {
@@ -259,5 +260,56 @@ public sealed class EditorTests : IDisposable
         Assert.True(launcher.Available);
         Assert.Equal("rider", launcher.Kind);
         Assert.Equal(Path.Combine(bin, "rider"), launcher.Executable);
+    }
+
+    [Theory]
+    [InlineData(@"C:\Program Files\JetBrains\Rider\bin\rider64.exe", "rider")]
+    [InlineData("/usr/local/bin/rider", "rider")]
+    [InlineData(@"C:\Users\dev\AppData\Local\Programs\Microsoft VS Code\bin\code.cmd", "vscode")]
+    [InlineData("/usr/local/bin/code", "vscode")]
+    [InlineData("/usr/local/bin/cursor", "cursor")]
+    [InlineData("/usr/local/bin/codium", "codium")]
+    [InlineData("/usr/local/bin/code-server", "code-server")]
+    public void Editor_command_with_auto_kind_infers_kind_from_command_name(string command, string expectedKind)
+    {
+        Assert.Equal(expectedKind, ClickToHandler.Collector.Editor.EditorLauncher.InferKindFromCommand(command));
+
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ClickToHandler:Editor:Command"] = command })
+            .Build();
+        var options = CollectorOptions.From(config, _root);
+
+        var launcher = ClickToHandler.Collector.Editor.EditorLauncher.From(options, path: null, pathExt: null, windows: false);
+
+        Assert.Equal(expectedKind, launcher.Kind);
+    }
+
+    [Theory]
+    [InlineData(@"C:\bin\code.cmd", @"C:\repo\a&b.cs", 12)]
+    [InlineData(@"C:\bin\code.cmd", @"C:\repo\a|b.cs", 12)]
+    [InlineData(@"C:\bin\code.cmd", @"C:\repo\a<b.cs", 12)]
+    [InlineData(@"C:\bin\code.cmd", @"C:\repo\a>b.cs", 12)]
+    [InlineData(@"C:\bin\code.cmd", @"C:\repo\a^b.cs", 12)]
+    [InlineData(@"C:\bin\code.cmd", @"C:\repo\%TEMP%.cs", 12)]
+    [InlineData(@"C:\bin\code.cmd", "C:\\repo\\a\"b.cs", 12)]
+    [InlineData(@"C:\bin\code.cmd", @"C:\repo\a!b.cs", 12)]
+    [InlineData(@"C:\bin\code.bat", "C:\\repo\\a\nb.cs", 12)]
+    [InlineData(@"C:\bin\code.BAT", "C:\\repo\\a\rb.cs", 12)]
+    public void Windows_batch_launchers_refuse_paths_with_cmd_metacharacters(string executable, string file, int line)
+    {
+        var message = ClickToHandler.Collector.Editor.EditorLauncher.CheckUnsafeBatchPath(executable, file, line, windows: true);
+
+        Assert.Equal(
+            $"This path contains characters that Windows would run as a command. Copy the path instead: {file}:{line}",
+            message);
+    }
+
+    [Theory]
+    [InlineData(@"C:\bin\code.cmd", @"C:\repo\OrderEndpoints.cs", true)]
+    [InlineData(@"C:\bin\Code.exe", @"C:\repo\a&b.cs", true)]
+    [InlineData("/usr/bin/code.cmd", "/repo/a&b.cs", false)]
+    public void Safe_paths_and_non_batch_launchers_are_allowed(string executable, string file, bool windows)
+    {
+        Assert.Null(ClickToHandler.Collector.Editor.EditorLauncher.CheckUnsafeBatchPath(executable, file, 12, windows));
     }
 }

@@ -2,9 +2,8 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>ClickToHandler.Otlp</PackageId>
-    <Version>0.2.0</Version>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <Description>OTLP trace messages (opentelemetry-proto v1.5.0) used internally by click-to-handler.</Description>
+    <PackageTags>opentelemetry;otlp;protobuf;click-to-handler</PackageTags>
+    <Description>Internal OTLP trace protobuf messages (opentelemetry-proto v1.5.0) shared by ClickToHandler.AspNetCore and ClickToHandler.</Description>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Google.Protobuf" Version="3.36.2" />

@@ -1,7 +1,3 @@
-#if CLICK_TO_HANDLER
-using ClickToHandler.AspNetCore;
-#endif
-
 namespace MinimalApiSample.Orders;
 
 public static class OrderEndpoints

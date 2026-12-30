@@ -1,7 +1,11 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ClickToHandler.Collector.Tests.Support;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace ClickToHandler.Collector.Tests;
 
@@ -25,7 +29,7 @@ public class StartupTests
 
         var info = await host.Client.GetFromJsonAsync<JsonElement>("api/info");
 
-        Assert.Equal("0.2.0", info.GetProperty("version").GetString());
+        Assert.Equal(CollectorApp.Version, info.GetProperty("version").GetString());
         Assert.Equal([tempRoot], info.GetProperty("sourceRoots").EnumerateArray().Select(e => e.GetString()));
     }
 
@@ -61,5 +65,133 @@ public class StartupTests
         var html = await host.Client.GetStringAsync("");
 
         Assert.Contains("click-to-handler", html);
+    }
+
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("-h")]
+    public void Help_flag_prints_usage_and_exits_zero(string flag)
+    {
+        using var output = new StringWriter();
+
+        var handled = CollectorCli.TryHandleMetaArgs([flag], output, out var exitCode);
+
+        Assert.True(handled);
+        Assert.Equal(0, exitCode);
+        Assert.Contains("--urls", output.ToString());
+        Assert.Contains("--source-root", output.ToString());
+    }
+
+    [Fact]
+    public void Version_flag_prints_version_and_exits_zero()
+    {
+        using var output = new StringWriter();
+
+        var handled = CollectorCli.TryHandleMetaArgs(["--version"], output, out var exitCode);
+
+        Assert.True(handled);
+        Assert.Equal(0, exitCode);
+        Assert.Contains(CollectorApp.Version, output.ToString());
+    }
+
+    [Fact]
+    public async Task Port_in_use_is_detected_and_formatted_as_a_single_sentence()
+    {
+        await using var first = await CollectorHost.StartAsync();
+        await using var second = CollectorApp.Create([$"--urls={first.BaseUrl}"], b => b.Logging.ClearProviders());
+
+        var error = await Assert.ThrowsAnyAsync<Exception>(() => second.StartAsync());
+
+        Assert.True(CollectorCli.IsAddressInUse(error), $"Expected address-in-use, got: {error}");
+        var message = CollectorCli.FormatPortInUseMessage(
+            CollectorOptions.From(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["urls"] = first.BaseUrl })
+                .Build(), "/tmp"));
+        Assert.Contains("already in use", message);
+        Assert.Contains("--urls", message);
+        Assert.DoesNotContain('\n', message);
+    }
+
+    [Theory]
+    [InlineData(new[] { "--port", "5000" }, "--port")]
+    [InlineData(new[] { "--port=5000" }, "--port")]
+    [InlineData(new[] { "./src" }, "./src")]
+    [InlineData(new[] { "-p", "5000" }, "-p")]
+    public void Unknown_options_and_stray_words_are_rejected(string[] args, string bad)
+    {
+        var error = Assert.Throws<InvalidOperationException>(() => CollectorApp.Create(args));
+
+        Assert.Equal($"unknown option '{bad}'. Run click-to-handler --help to see the options.", error.Message);
+    }
+
+    [Theory]
+    [InlineData("--urls", "http://127.0.0.1:0")]
+    [InlineData("--environment=Development")]
+    [InlineData("--ClickToHandler:MaxTraces=100")]
+    [InlineData("--ClickToHandler:MaxTraces", "100")]
+    public void Known_options_and_colon_settings_are_accepted(params string[] args)
+    {
+        CollectorCli.ValidateOptions(args);
+    }
+
+    [Fact]
+    public void SplitCommand_separates_a_known_leading_command_from_options()
+    {
+        var (command, optionArgs) = CollectorCli.SplitCommand(
+            ["mcp", "--urls", "http://127.0.0.1:4318"],
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "mcp" });
+
+        Assert.Equal("mcp", command);
+        Assert.Equal(["--urls", "http://127.0.0.1:4318"], optionArgs);
+        CollectorCli.ValidateOptions(optionArgs);
+    }
+
+    [Fact]
+    public async Task Failing_background_service_after_start_leaves_a_log_message()
+    {
+        var logs = new ConcurrentQueue<(string Category, LogLevel Level, string Message)>();
+        var trigger = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await using var app = CollectorApp.Create(["--urls=http://127.0.0.1:0"], builder =>
+        {
+            builder.Logging.AddProvider(new CapturingLoggerProvider(logs));
+            builder.Services.AddHostedService(_ => new FailingAfterStartService(trigger.Task));
+        });
+
+        await app.StartAsync();
+        trigger.SetResult();
+        await app.WaitForShutdownAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Contains(logs, entry =>
+            entry.Category == "Microsoft.Extensions.Hosting.Internal.Host" &&
+            entry.Level >= LogLevel.Error &&
+            entry.Message.Contains("boom-after-start", StringComparison.Ordinal));
+    }
+
+    private sealed class FailingAfterStartService(Task trigger) : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            await trigger.WaitAsync(stoppingToken);
+            throw new InvalidOperationException("boom-after-start");
+        }
+    }
+
+    private sealed class CapturingLoggerProvider(ConcurrentQueue<(string Category, LogLevel Level, string Message)> logs) : ILoggerProvider
+    {
+        public ILogger CreateLogger(string categoryName) => new CapturingLogger(categoryName, logs);
+        public void Dispose() { }
+
+        private sealed class CapturingLogger(string category, ConcurrentQueue<(string Category, LogLevel Level, string Message)> logs) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+            public bool IsEnabled(LogLevel logLevel) => true;
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            {
+                var text = formatter(state, exception);
+                if (exception is not null) text += "\n" + exception;
+                logs.Enqueue((category, logLevel, text));
+            }
+        }
     }
 }
