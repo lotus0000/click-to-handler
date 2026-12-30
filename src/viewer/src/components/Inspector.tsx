@@ -53,6 +53,12 @@ export function Inspector({ view, spanId, info, dark, onSelect }: {
             </h2>
           </div>
 
+          {span.events.filter(e => e.name === 'exception').map((event, i) => <ExceptionBlock key={i} event={event} />)}
+
+          <section aria-label="Source">
+            {node.code ? <SourcePanel code={node.code} info={info} dark={dark} /> : <NoSource node={node} owner={owner} onSelect={onSelect} />}
+          </section>
+
           <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-xs">
             <Fact label="Duration">{formatMs(span.durationMs)}</Fact>
             <Fact label="Start → end">{clock(span.startUnixNano, true)} → {clock(span.endUnixNano, true)}</Fact>
@@ -78,12 +84,6 @@ export function Inspector({ view, spanId, info, dark, onSelect }: {
               {node.gaps.map(gap => <GapNote key={gap.kind} gap={gap} />)}
             </section>
           )}
-
-          {span.events.filter(e => e.name === 'exception').map((event, i) => <ExceptionBlock key={i} event={event} />)}
-
-          <section aria-label="Source">
-            {node.code ? <SourcePanel code={node.code} info={info} dark={dark} /> : <NoSource node={node} owner={owner} onSelect={onSelect} />}
-          </section>
 
           <Attributes attributes={span.attributes} />
         </div>

@@ -17,10 +17,14 @@ export function editorName(kind?: string): string {
 
 export function describeSource(code: CodeRef, location: SourceLocation): string {
   const evidence = code.evidence === 'routing'
-    ? 'Routing metadata: the route points here; whether it ran is not recorded'
+    ? 'The route points here; whether it ran is not recorded'
     : 'Executed method'
+  return location.mapping === 'pdb only' ? `${evidence} · PDB only (declaration not found)` : evidence
+}
+
+export function describeMapping(location: SourceLocation): string {
   const mapping = location.mapping === 'pdb only' ? 'mapped by PDB only (declaration not found)' : 'mapped by PDB + Roslyn'
-  return [evidence, mapping, location.kind, location.stateMachine ? 'async or iterator' : null].filter(Boolean).join(' · ')
+  return [mapping, location.kind, location.stateMachine ? 'async or iterator' : null].filter(Boolean).join(' · ')
 }
 
 type State = { status: 'loading' } | { status: 'loaded'; source: SourceResponse } | { status: 'failed'; message: string }
@@ -90,19 +94,9 @@ export function SourcePanel({ code, info, dark }: { code: CodeRef; info: Collect
           <span>{shownPath}</span>
           <span className="text-muted-foreground">:{location.navigationLine}</span>
         </p>
-        <p className="text-xs text-muted-foreground">{describeSource(code, location)}</p>
-      </div>
-      <div className="h-80 overflow-hidden rounded-md border">
-        <Suspense fallback={<p className="p-3 text-xs text-muted-foreground">Loading editor…</p>}>
-          <MonacoView
-            text={text}
-            displayStart={location.displayStart}
-            displayEnd={location.displayEnd}
-            navigationLine={location.navigationLine}
-            executableLines={location.executableLines}
-            dark={dark}
-          />
-        </Suspense>
+        <p className="text-xs text-muted-foreground" title={describeMapping(location)}>
+          {describeSource(code, location)}
+        </p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={open} disabled={!available} title={available ? undefined : missingTitle}>
@@ -120,6 +114,18 @@ export function SourcePanel({ code, info, dark }: { code: CodeRef; info: Collect
           {notice.text}
         </p>
       )}
+      <div className="h-80 overflow-hidden rounded-md border">
+        <Suspense fallback={<p className="p-3 text-xs text-muted-foreground">Loading editor…</p>}>
+          <MonacoView
+            text={text}
+            displayStart={location.displayStart}
+            displayEnd={location.displayEnd}
+            navigationLine={location.navigationLine}
+            executableLines={location.executableLines}
+            dark={dark}
+          />
+        </Suspense>
+      </div>
     </div>
   )
 }

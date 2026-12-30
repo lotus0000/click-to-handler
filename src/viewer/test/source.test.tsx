@@ -14,7 +14,7 @@ const location = sourceFound.location
 describe('source panel', () => {
   beforeEach(() => resetSessionToken())
 
-  it('shows the verified declaration at the navigation line', async () => {
+  it('shows path, evidence line, buttons before code, and puts mapping details in the tooltip', async () => {
     stubApi({ 'api/source?': sourceFound })
     render(<SourcePanel code={handler} info={info} dark={false} />)
 
@@ -22,15 +22,37 @@ describe('source panel', () => {
     expect(editor).toHaveAttribute('data-line', String(location.navigationLine))
     expect(editor).toHaveAttribute('data-range', `${location.displayStart}-${location.displayEnd}`)
     expect(editor.textContent).toBe(sourceFound.text)
-    expect(screen.getByText(location.relativePath ?? location.file!)).toBeInTheDocument()
+
+    const pathEl = screen.getByText(location.relativePath ?? location.file!)
     expect(screen.getByText(`:${location.navigationLine}`)).toBeInTheDocument()
-    expect(screen.getByText(/^Executed method · mapped by PDB/)).toBeInTheDocument()
+    const evidence = screen.getByText('Executed method')
+    expect(evidence.textContent).toBe('Executed method')
+    expect(evidence).toHaveAttribute('title', expect.stringContaining('mapped by PDB + Roslyn'))
+    if (location.stateMachine) expect(evidence).toHaveAttribute('title', expect.stringContaining('async or iterator'))
+
+    const openBtn = screen.getByRole('button', { name: 'Open in code-server' })
+    const copyBtn = screen.getByRole('button', { name: 'Copy path:line' })
+    expect(pathEl.compareDocumentPosition(evidence) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(evidence.compareDocumentPosition(openBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(copyBtn.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('routing evidence says the route points here without claiming it ran', async () => {
     stubApi({ 'api/source?': sourceFound })
     render(<SourcePanel code={endpoint} info={info} dark={false} />)
-    expect(await screen.findByText(/^Routing metadata: the route points here; whether it ran is not recorded/)).toBeInTheDocument()
+    const evidence = await screen.findByText('The route points here; whether it ran is not recorded')
+    expect(evidence.textContent).toBe('The route points here; whether it ran is not recorded')
+    expect(evidence).toHaveAttribute('title', expect.stringContaining('mapped by PDB + Roslyn'))
+  })
+
+  it('keeps PDB only visible on the evidence line when declaration mapping was unavailable', async () => {
+    stubApi({
+      'api/source?': { ...sourceFound, location: { ...location, mapping: 'pdb only', stateMachine: true } },
+    })
+    render(<SourcePanel code={handler} info={info} dark={false} />)
+    const evidence = await screen.findByText(/Executed method · PDB only/)
+    expect(evidence).toHaveAttribute('title', expect.stringContaining('PDB only'))
+    expect(evidence).toHaveAttribute('title', expect.stringContaining('async or iterator'))
   })
 
   it('Open sends the identity and reports where it opened', async () => {
