@@ -30,13 +30,14 @@ public class McpTests
         Assert.Equal(CollectorApp.Version, hello.GetProperty("serverInfo").GetProperty("version").GetString());
         var instructions = hello.GetProperty("instructions").GetString()!;
         Assert.Contains("wait_for_click", instructions);
+        Assert.Contains("Names, paths and quoted text", instructions);
         Assert.InRange(instructions.Split(". ").Length, 2, 5);
         Assert.Equal(["get_trace", "list_traces", "wait_for_click"], tools.Select(t => t.GetProperty("name").GetString()).Order());
         foreach (var tool in tools)
         {
             Assert.True(tool.GetProperty("annotations").GetProperty("readOnlyHint").GetBoolean());
             Assert.False(tool.GetProperty("annotations").GetProperty("openWorldHint").GetBoolean());
-            Assert.Contains("data", tool.GetProperty("description").GetString());
+            Assert.Contains("Names, paths and quoted text", tool.GetProperty("description").GetString());
         }
         var inputs = tools.ToDictionary(t => t.GetProperty("name").GetString()!, t => t.GetProperty("inputSchema").GetProperty("properties").EnumerateObject().Select(p => p.Name).ToArray());
         Assert.Equal(["limit", "errors_only", "contains"], inputs["list_traces"]);
@@ -175,6 +176,7 @@ public class McpTests
 
     [Theory]
     [InlineData("another program", "Another program answers at")]
+    [InlineData("a 404 with info json", "Another program answers at")]
     [InlineData("an older viewer", "is too old for coding agents")]
     [InlineData("silence", "Another program answers at")]
     public async Task Something_else_at_the_address_is_a_tool_error_of_one_sentence(string what, string expected)
@@ -184,6 +186,11 @@ public class McpTests
         await using var other = builder.Build();
         other.Urls.Add("http://127.0.0.1:0");
         if (what == "an older viewer") other.MapGet("/api/info", () => Results.Ok(new { version = "0.1.0", sourceRoots = new[] { "/" } }));
+        else if (what == "a 404 with info json")
+        {
+            other.MapGet("/api/info", () => Results.Json(new { version = "0.1.0", sourceRoots = Array.Empty<string>() }, statusCode: 404));
+            other.MapGet("/api/agent/{**rest}", () => Results.Text("not our viewer", "text/plain"));
+        }
         else if (what == "silence") other.Run(context => Task.Delay(-1, context.RequestAborted));
         else other.MapGet("/api/info", () => "hello");
         await other.StartAsync();
@@ -200,6 +207,8 @@ public class McpTests
     [Theory]
     [InlineData("--urls=http://0.0.0.0:4318", "loopback")]
     [InlineData("--urls=nonsense", "is not a URL")]
+    [InlineData("--urls=", "at least one")]
+    [InlineData("--urls=ftp://127.0.0.1:4318", "http(s)")]
     [InlineData("--url=http://127.0.0.1:4318", "unknown option '--url'")]
     [InlineData("--source-root", "option '--source-root' requires a value")]
     [InlineData("stray", "unknown option 'stray'")]
@@ -212,6 +221,7 @@ public class McpTests
         Assert.True(isError);
         Assert.Contains(expected, text);
         await mcp.AssertOnlyProtocolAsync();
+        Assert.Equal(0, mcp.Process.ExitCode);
         Assert.Contains(expected, mcp.Errors);
         Assert.DoesNotContain("   at ", mcp.Errors);
     }
@@ -247,5 +257,44 @@ public class McpTests
 
         Assert.Contains($"This viewer reads source files from {folder}", (await mcp.CallAsync("get_trace")).Text);
         Directory.Delete(folder);
+    }
+
+    [Fact]
+    public async Task Recognizes_the_same_project_through_a_symlink()
+    {
+        Assert.SkipWhen(RuntimeInformation.IsOSPlatform(OSPlatform.Windows), "Symlink creation needs elevation on Windows.");
+        var parent = Directory.CreateTempSubdirectory("cth-sym-").FullName;
+        var real = Directory.CreateDirectory(Path.Combine(parent, "real")).FullName;
+        var link = Path.Combine(parent, "link");
+        Directory.CreateSymbolicLink(link, real);
+        try
+        {
+            await using var host = await CollectorHost.StartAsync($"--source-root={real}");
+            await using var mcp = await McpProcess.ConnectAsync($"--urls={host.BaseUrl}", $"--source-root={link}");
+
+            Assert.DoesNotContain("This viewer reads source files from", (await mcp.CallAsync("get_trace")).Text);
+        }
+        finally { Directory.Delete(parent, recursive: true); }
+    }
+
+    [Fact]
+    public async Task Talks_to_a_loopback_viewer_with_a_self_signed_certificate()
+    {
+        using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var req = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=localhost", key, System.Security.Cryptography.HashAlgorithmName.SHA256);
+        using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
+        using var loaded = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadPkcs12(cert.Export(System.Security.Cryptography.X509Certificates.X509ContentType.Pfx), null);
+        await using var https = CollectorApp.Create(["--urls=https://127.0.0.1:0"], b =>
+        {
+            b.Logging.ClearProviders();
+            b.WebHost.ConfigureKestrel(k => k.ConfigureHttpsDefaults(h => h.ServerCertificate = loaded));
+        });
+        await https.StartAsync();
+        await using var mcp = await McpProcess.ConnectAsync($"--urls={https.Urls.First()}");
+
+        var (text, isError) = await mcp.CallAsync("get_trace");
+
+        Assert.False(isError, text);
+        Assert.Contains("Nothing has been recorded yet", text);
     }
 }

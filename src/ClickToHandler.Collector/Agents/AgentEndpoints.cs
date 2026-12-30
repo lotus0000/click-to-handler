@@ -44,7 +44,7 @@ internal static class AgentEndpoints
             var errorsOnly = errors is "true" or "True" or "1";
             var all = Newest();
             if (all.Count == 0) return Text(NothingYet);
-            var found = all.Where(t => !errorsOnly || t.HasError || t.StatusCode >= 500).Select(t => (Summary: t, Spans: SpansFor(t)))
+            var found = all.Where(t => !errorsOnly || t.HasError).Select(t => (Summary: t, Spans: SpansFor(t)))
                 .Where(t => TraceText.Matches(t.Summary, t.Spans, contains)).Take(wanted).ToList();
             return Text(found.Count > 0
                 ? TraceText.List(found, Context(request))
@@ -55,12 +55,12 @@ internal static class AgentEndpoints
         {
             var all = Newest();
             if (all.Count == 0) return Text(NothingYet);
-            if (all.Find(t => t.Interaction is not null) is { } click) return await TraceAsync(request, click.TraceId, null, cancel);
+            if (all.Find(t => t.Interaction is not null) is { } click) return await TraceAsync(request, click.TraceId, noteIfNoClick: false, cancel);
             var newest = all.Find(t => t.Method is not null) ?? all[0];
-            return await TraceAsync(request, newest.TraceId, "No click has been recorded. This is the newest request.", cancel);
+            return await TraceAsync(request, newest.TraceId, noteIfNoClick: true, cancel);
         }));
 
-        app.MapGet("/api/agent/traces/{traceId}", (HttpRequest request, string traceId) => OneTrace(request, traceId.ToLowerInvariant(), null));
+        app.MapGet("/api/agent/traces/{traceId}", (HttpRequest request, string traceId) => OneTrace(request, traceId.ToLowerInvariant(), noteIfNoClick: false));
 
         app.MapGet("/api/agent/next", (HttpRequest request, int? timeout, string? contains) => Answer(request, async cancel =>
         {
@@ -73,7 +73,7 @@ internal static class AgentEndpoints
             while (true)
             {
                 var clicks = Newest().Where(t => t.Interaction is not null && !clicked.Contains(t.TraceId) && TraceText.Matches(t, SpansFor(t), contains));
-                if (clicks.LastOrDefault() is { } click) return await TraceAsync(request, click.TraceId, null, cancel);
+                if (clicks.LastOrDefault() is { } click) return await TraceAsync(request, click.TraceId, noteIfNoClick: false, cancel);
                 var rest = TimeSpan.FromSeconds(seconds) - Stopwatch.GetElapsedTime(started);
                 if (rest <= TimeSpan.Zero) break;
                 await Arrivals.WaitAsync(next, rest, cancel);
@@ -91,18 +91,19 @@ internal static class AgentEndpoints
 
         IReadOnlyList<SpanRecord> SpansFor(TraceSummary summary) => store.TryGet(summary.TraceId, out var spans, out _) ? spans : [];
 
-        async Task<IResult> TraceAsync(HttpRequest request, string traceId, string? note, CancellationToken cancel)
+        async Task<IResult> TraceAsync(HttpRequest request, string traceId, bool noteIfNoClick, CancellationToken cancel)
         {
             await arrivals.QuietAsync(traceId, cancel);
-            return OneTrace(request, traceId, note);
+            return OneTrace(request, traceId, noteIfNoClick);
         }
 
-        IResult OneTrace(HttpRequest request, string traceId, string? note)
+        IResult OneTrace(HttpRequest request, string traceId, bool noteIfNoClick)
         {
             if (!store.TryGet(traceId, out var spans, out var truncated))
                 return Text($"There is no trace \"{TraceText.Clean(traceId, 40)}\". It may be too old, or the viewer was restarted; list the traces to see what is recorded.", StatusCodes.Status404NotFound);
-            var now = DateTimeOffset.UtcNow;
-            return Text(TraceText.Trace(TraceAnalyzer.Analyze(traceId, spans, truncated, now), Context(request), note));
+            var view = TraceAnalyzer.Analyze(traceId, spans, truncated, DateTimeOffset.UtcNow);
+            var note = noteIfNoClick && view.Summary.Interaction is null ? "No click has been recorded. This is the newest request." : null;
+            return Text(TraceText.Trace(view, Context(request), note));
         }
 
         TextContext Context(HttpRequest request) => new(Locate, PathOf, DateTimeOffset.UtcNow,

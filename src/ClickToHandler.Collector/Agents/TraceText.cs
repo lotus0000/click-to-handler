@@ -41,9 +41,10 @@ internal static partial class TraceText
     /// <summary>What was asked for, e.g. "POST /api/orders". Also what the "contains" filter looks at, next to the label.</summary>
     public static string Subject(TraceSummary summary, IReadOnlyList<SpanRecord> spans)
     {
-        if (summary.Method is not null) return $"{summary.Method} {summary.Route ?? "(route not recorded)"}";
+        if (summary.Method is not null && summary.Route is not null) return $"{summary.Method} {summary.Route}";
+        if (First(spans, "server") is { } server) return RequestName(server);
         if (First(spans, "browser-request") is { } request) return RequestName(request);
-        if (First(spans, "server") is { } server) return server.Name;
+        if (summary.Method is not null) return $"{summary.Method} (route not recorded)";
         SpanRecord? first = null;
         foreach (var span in spans)
             if (first is null || span.StartUnixNano < first.StartUnixNano) first = span;
@@ -53,7 +54,9 @@ internal static partial class TraceText
     public static bool Matches(TraceSummary summary, IReadOnlyList<SpanRecord> spans, string? contains) =>
         string.IsNullOrWhiteSpace(contains)
         || summary.Interaction?.Contains(contains, StringComparison.OrdinalIgnoreCase) == true
-        || Subject(summary, spans).Contains(contains, StringComparison.OrdinalIgnoreCase);
+        || Subject(summary, spans).Contains(contains, StringComparison.OrdinalIgnoreCase)
+        || spans.Any(s => TraceAnalyzer.KindOf(s) is "server" or "browser-request"
+            && RequestName(s).Contains(contains, StringComparison.OrdinalIgnoreCase));
 
     public static string Trace(TraceView view, TextContext context, string? note = null)
     {
@@ -112,6 +115,8 @@ internal static partial class TraceText
 
     // ---- failures
 
+    private readonly record struct Failure(int Index, int Place, SpanEventRecord? Exception);
+
     private static void AddFailures(List<string> text, Tree tree)
     {
         var failures = Failures(tree);
@@ -121,27 +126,30 @@ internal static partial class TraceText
             return;
         }
 
-        var previousPlace = -2;
+        var previousGroup = (Place: -2, Failed: false);
         foreach (var (index, place, exception) in failures.Take(MaxFailures))
         {
-            if (place != previousPlace || place < 0)
+            var group = (place, tree.Failed[index]);
+            if (group != previousGroup || place < 0)
             {
-                if (previousPlace != -2) text.Add("");
+                if (previousGroup.Place != -2) text.Add("");
                 text.Add(FailureTitle(tree, index, place));
             }
-            previousPlace = place;
-            if (place >= 0 && index != place) text.Add($"  {tree.Labels[index]} failed");
+            previousGroup = group;
+            if (place >= 0 && index != place)
+                text.Add(tree.Failed[index] ? $"  {tree.Labels[index]} failed" : $"  {tree.Labels[index]} recorded an exception");
 
             if (exception is not null)
             {
                 text.Add($"  {TypeName(Text(exception, "exception.type"))}: {Quote(Text(exception, "exception.message"))}");
                 AddCausesAndFrames(text, tree, index, KeyOf(exception));
-                continue;
             }
-            // "HTTP 500" repeats the status; anything else is a message from the app or its driver.
-            var message = tree.Nodes[index].Span.StatusMessage;
-            text.Add(string.IsNullOrEmpty(message) || message.StartsWith("HTTP ", StringComparison.Ordinal) ? "  No exception was recorded." : $"  {Quote(message)}");
-            if (tree.FirstExecuted(index) is >= 0 and var handler && handler != place)
+            else
+            {
+                var message = OwnMessage(tree.Nodes[index].Span);
+                text.Add(message is null ? "  No exception was recorded." : $"  {Quote(message)}");
+            }
+            if (tree.Failed[index] && tree.FirstExecuted(index) is >= 0 and var handler && handler != place)
                 text.Add($"  {tree.Labels[handler]}{tree.Place(handler)}, ran and did not fail.");
         }
         if (failures.Count > MaxFailures) text.Add($"  … {Count(failures.Count - MaxFailures)} more. The steps below show them.");
@@ -149,35 +157,56 @@ internal static partial class TraceText
 
     private static string FailureTitle(Tree tree, int index, int place)
     {
+        var routing = place >= 0 && tree.Routing.TryGetValue(tree.Nodes[place].Span.SpanId, out var r) ? r : null;
+        if (!tree.Failed[index])
+        {
+            var where = place < 0 ? tree.Labels[index] : tree.Labels[place] + tree.Place(place);
+            return $"An exception was recorded in {where}. The step itself did not fail." + (routing is null ? "" : $" {routing}");
+        }
         if (place < 0) return $"FAILED in {tree.Labels[index]}";
-        var where = tree.Labels[place] + tree.Place(place);
+        var placeText = tree.Labels[place] + tree.Place(place);
         if (tree.Failed[place])
-            return $"FAILED in {where}" + (tree.Routing.TryGetValue(tree.Nodes[place].Span.SpanId, out var routing) ? $". {routing}" : "");
-        return $"A step failed inside {where}. The {tree.Nodes[place].Kind} itself did not fail.";
+            return $"FAILED in {placeText}" + (routing is null ? "" : $". {routing}");
+        return $"A step failed inside {placeText}. The {tree.Nodes[place].Kind} itself did not fail." + (routing is null ? "" : $" {routing}");
     }
 
     /// <summary>
-    /// Every separate failure, causes before effects. An exception that travels up through several steps counts once, at the
-    /// deepest step that recorded it; a failed step whose failure comes from a step below it is not a failure of its own.
+    /// Every separate failure and recorded exception, causes before effects. An exception that travels up through several steps
+    /// in the same service counts once, at the deepest step that recorded it; a failed step without an exception is left out
+    /// only when one of its direct children failed and it has no message of its own.
     /// </summary>
-    private static List<(int Index, int Place, SpanEventRecord? Exception)> Failures(Tree tree)
+    private static List<Failure> Failures(Tree tree)
     {
-        var result = new List<(int, int, SpanEventRecord?)>();
+        var result = new List<Failure>();
         var known = new HashSet<string>?[tree.Nodes.Count];
         foreach (var index in tree.PostOrder())
         {
-            if (!tree.Failed[index]) continue;
-            var exception = tree.Nodes[index].Span.Events.LastOrDefault(e => e.Name == "exception");
-            if (exception is null && tree.FailedBelow[index]) continue;
-            if (exception is not null)
+            var span = tree.Nodes[index].Span;
+            var service = span.Service;
+            var hasException = false;
+            foreach (var exception in span.Events)
             {
+                if (exception.Name != "exception") continue;
+                hasException = true;
                 var key = KeyOf(exception);
-                if (known[index]?.Contains(key) == true) continue;
-                for (var p = tree.Parents[index]; p >= 0 && (known[p] ??= []).Add(key); p = tree.Parents[p]) { }
+                if (!(known[index] ??= []).Add(key)) continue;
+                for (var p = tree.Parents[index]; p >= 0 && tree.Nodes[p].Span.Service == service && (known[p] ??= []).Add(key); p = tree.Parents[p]) { }
+                result.Add(new(index, tree.PlaceOf(index), exception));
             }
-            result.Add((index, tree.PlaceOf(index), exception));
+            if (hasException || !tree.Failed[index]) continue;
+            if (tree.Children[index].Any(c => tree.Failed[c]) && OwnMessage(span) is null) continue;
+            result.Add(new(index, tree.PlaceOf(index), null));
         }
         return result;
+    }
+
+    // "HTTP 500" or "500" repeats the status; anything else is a message from the app or its driver.
+    private static string? OwnMessage(SpanRecord span)
+    {
+        var message = span.StatusMessage;
+        if (string.IsNullOrEmpty(message) || message.StartsWith("HTTP ", StringComparison.Ordinal)) return null;
+        if (Status(span) is { } code && message == code.ToString(CultureInfo.InvariantCulture)) return null;
+        return message;
     }
 
     private static void AddCausesAndFrames(List<string> text, Tree tree, int index, string key)
@@ -187,7 +216,8 @@ internal static partial class TraceText
         List<string>? causes = null;
         for (var i = index; i >= 0 && tree.Nodes[i].Span.Service == service; i = tree.Parents[i])
         {
-            var stack = tree.Nodes[i].Span.Events.LastOrDefault(e => e.Name == "exception" && KeyOf(e) == key) is { } e ? Text(e, "exception.stacktrace") : "";
+            if (tree.Nodes[i].Span.Events.LastOrDefault(e => e.Name == "exception" && KeyOf(e) == key) is not { } e) continue;
+            var stack = StackBody(e);
             if (stack.Length == 0) continue;
             causes ??= Causes(stack);
             var frames = Frames(stack, tree.Context);
@@ -197,6 +227,34 @@ internal static partial class TraceText
             return;
         }
         if (causes is not null) text.AddRange(causes);
+    }
+
+    /// <summary>Skips the leading "Type: message" header of the outer exception so a multi-line message cannot look like frames or causes.</summary>
+    private static string StackBody(SpanEventRecord e)
+    {
+        var stack = Text(e, "exception.stacktrace");
+        if (stack.Length == 0) return "";
+        var type = Text(e, "exception.type");
+        if (type.Length == 0) return stack;
+        var normalized = stack.Replace("\r\n", "\n");
+        if (!normalized.StartsWith(type, StringComparison.Ordinal)) return stack;
+        var pos = type.Length;
+        if (pos + 2 < normalized.Length && normalized[pos] == ' ' && normalized[pos + 1] == '(')
+        {
+            var close = normalized.IndexOf(')', pos + 2);
+            if (close < 0) return stack;
+            pos = close + 1;
+        }
+        var message = Text(e, "exception.message").Replace("\r\n", "\n");
+        if (normalized[pos..].StartsWith(": ", StringComparison.Ordinal))
+        {
+            pos += 2;
+            if (!normalized[pos..].StartsWith(message, StringComparison.Ordinal)) return stack;
+            pos += message.Length;
+        }
+        else if (message.Length > 0) return stack;
+        if (pos < normalized.Length && normalized[pos] == '\n') pos++;
+        return normalized[pos..];
     }
 
     [GeneratedRegex(@"^\s*---> (?:\(Inner Exception #\d+\) )?(?<type>[^\s:(]+)(?: \([^)]*\))?(?:: (?<message>.*))?$")]
@@ -246,20 +304,17 @@ internal static partial class TraceText
     {
         var lines = new List<StepLine>();
         var notShown = 0;
-        var stack = new Stack<(int Index, int Count, double TotalMs, int Depth)>();
+        var stack = new Stack<(int Index, int Count, double TotalMs, int HiddenChildren, int Depth)>();
         PushRuns(tree.Roots, 0);
         while (stack.Count > 0)
         {
-            var (index, count, totalMs, depth) = stack.Pop();
+            var (index, count, totalMs, hiddenChildren, depth) = stack.Pop();
             var line = tree.Labels[index];
             if (count > 1)
             {
                 line += $" ×{Count(count)}, {Duration(totalMs)} together";
-                if (tree.Children[index].Count > 0)
-                {
-                    line += ", the first one in detail";
-                    notShown += (tree.Sizes[index] - 1) * (count - 1);
-                }
+                if (tree.Children[index].Count > 0) line += ", the first one in detail";
+                notShown += hiddenChildren;
             }
             else if (tree.Nodes[index].Kind != "interaction")
             {
@@ -268,46 +323,81 @@ internal static partial class TraceText
             if (tree.Nodes[index].Kind == "server" && tree.Services > 1) line += $", service {Clean(tree.Nodes[index].Span.Service)}";
             if (tree.Failed[index]) line += ", failed";
             line += tree.StepPlace(index);
-            lines.Add(new(depth, line, tree.Failed[index] || tree.FailedBelow[index], count));
+            lines.Add(new(depth, line, tree.HasFailure(index), count));
             PushRuns(tree.Children[index], depth + 1);
         }
 
-        // Failed steps and the steps above them always stay; the rest fills up in order, so no step loses its parent.
-        var free = MaxStepLines - lines.Count(l => l.Keep);
         text.Add("Steps");
-        foreach (var line in lines)
-        {
-            if (line.Keep || free-- > 0) text.Add(new string(' ', 2 + 2 * Math.Min(line.Depth, MaxIndent)) + line.Text);
-            else notShown += line.Steps;
-        }
+        notShown += EmitStepLines(text, lines);
         if (notShown > 0)
         {
             text.Add($"  … {Count(notShown)} more step{(notShown == 1 ? " is" : "s are")} not shown. All of them: {context.Viewer}");
             text.AddRange(view.Explanation.Where(l => l.Kind is "database" or "slowest").Select(l => "  " + Clean(l.Text)));
         }
 
-        // Neighbours that are the same and have no failure inside become one entry from the third on.
+        // Neighbours that are the same become one entry from the third on: either none has a failure, or all failed with no children.
         void PushRuns(List<int> siblings, int depth)
         {
             var end = siblings.Count;
             while (end > 0)
             {
                 var start = end - 1;
-                if (!tree.HasFailure(siblings[start]))
-                    while (start > 0 && !tree.HasFailure(siblings[start - 1]) && tree.Same(siblings[start - 1], siblings[end - 1])) start--;
+                var last = siblings[start];
+                if (!tree.HasFailure(last))
+                    while (start > 0 && !tree.HasFailure(siblings[start - 1]) && tree.Same(siblings[start - 1], last)) start--;
+                else if (tree.Failed[last] && tree.Children[last].Count == 0)
+                    while (start > 0 && tree.Failed[siblings[start - 1]] && tree.Children[siblings[start - 1]].Count == 0 && tree.Same(siblings[start - 1], last)) start--;
+
                 if (end - start >= 3)
                 {
                     var total = 0.0;
-                    for (var i = start; i < end; i++) total += tree.Nodes[siblings[i]].Span.DurationMs;
-                    stack.Push((siblings[start], end - start, total, depth));
+                    var hiddenChildren = 0;
+                    for (var i = start; i < end; i++)
+                    {
+                        total += tree.Nodes[siblings[i]].Span.DurationMs;
+                        if (i > start) hiddenChildren += tree.Sizes[siblings[i]] - 1;
+                    }
+                    stack.Push((siblings[start], end - start, total, hiddenChildren, depth));
                 }
                 else
                 {
-                    for (var i = end - 1; i >= start; i--) stack.Push((siblings[i], 1, 0, depth));
+                    for (var i = end - 1; i >= start; i--) stack.Push((siblings[i], 1, 0, 0, depth));
                 }
                 end = start;
             }
         }
+    }
+
+    private static int EmitStepLines(List<string> text, List<StepLine> lines)
+    {
+        var kept = lines.Count(l => l.Keep);
+        var dropped = 0;
+        if (kept <= MaxStepLines)
+        {
+            // Failed steps and the steps above them always stay; the rest fills up in order, so no step loses its parent.
+            var free = MaxStepLines - kept;
+            foreach (var line in lines)
+            {
+                if (line.Keep || free-- > 0) text.Add(Indent(line));
+                else dropped += line.Steps;
+            }
+            return dropped;
+        }
+
+        // More lines have to stay than fit: the first and the last of them, with a mark between the two parts.
+        var head = MaxStepLines / 2;
+        var tailStart = kept - (MaxStepLines - head - 1);
+        var seenKept = 0;
+        foreach (var line in lines)
+        {
+            if (line.Keep && seenKept == head) text.Add("  …");
+            if (line.Keep && (seenKept < head || seenKept >= tailStart)) text.Add(Indent(line));
+            else dropped += line.Steps;
+            if (line.Keep) seenKept++;
+        }
+        return dropped;
+
+        static string Indent(StepLine line) => new string(' ', 2 + 2 * Math.Min(line.Depth, MaxIndent)) + line.Text;
     }
 
     // ---- what is missing
@@ -376,8 +466,8 @@ internal static partial class TraceText
         return clean.ToString();
     }
 
-    // A quote inside the text must not look like its end.
-    private static string Escape(string text) => text.Replace("\"", "\\\"");
+    // Backslashes and quotes inside the text must not look like its end.
+    private static string Escape(string text) => text.Replace("\\", "\\\\").Replace("\"", "\\\"");
     private static string Quote(string? text) => $"\"{Escape(Clean(text))}\"";
     private static string Count(int n) => n.ToString("N0", CultureInfo.InvariantCulture);
     private static string Text(SpanEventRecord e, string key) => e.Attributes.GetValueOrDefault(key) as string ?? "";
@@ -459,7 +549,7 @@ internal static partial class TraceText
 
             Spans = Nodes.ConvertAll(n => n.Span);
             Labels = [.. Nodes.Select(Label)];
-            Failed = [.. Nodes.Select(IsFailed)];
+            Failed = [.. Nodes.Select(n => TraceAnalyzer.IsFailed(n.Span))];
             FailedBelow = new bool[Nodes.Count];
             Sizes = new int[Nodes.Count];
             for (var i = Nodes.Count - 1; i >= 0; i--)
@@ -476,7 +566,7 @@ internal static partial class TraceText
 
         public bool HasFailure(int index) => Failed[index] || FailedBelow[index];
         public int Count(string kind) => Nodes.Count(n => n.Kind == kind);
-        public bool Same(int a, int b) => Nodes[a].Kind == Nodes[b].Kind && Labels[a] == Labels[b] && Nodes[a].Code == Nodes[b].Code;
+        public bool Same(int a, int b) => Nodes[a].Kind == Nodes[b].Kind && Nodes[a].Span.Service == Nodes[b].Span.Service && Labels[a] == Labels[b] && Nodes[a].Code == Nodes[b].Code;
 
         /// <summary>The nearest step with a method, from this step upwards in the same service; -1 if there is none.</summary>
         public int PlaceOf(int index)
@@ -486,11 +576,12 @@ internal static partial class TraceText
             return -1;
         }
 
-        /// <summary>The first step below this one whose method is recorded as executed; -1 if there is none.</summary>
+        /// <summary>The first step below this one in the same service whose method is recorded as executed; -1 if there is none.</summary>
         public int FirstExecuted(int index)
         {
+            var service = Nodes[index].Span.Service;
             for (var i = index + 1; i < index + Sizes[index]; i++)
-                if (Nodes[i].Code?.Evidence == "executed" && !HasFailure(i)) return i;
+                if (Nodes[i].Span.Service == service && Nodes[i].Code?.Evidence == "executed" && !HasFailure(i)) return i;
             return -1;
         }
 
@@ -523,10 +614,6 @@ internal static partial class TraceText
             Nodes[index].Code?.Evidence == "executed" ? Place(index)
             : Routing.TryGetValue(Nodes[index].Span.SpanId, out var routing) ? $"{Place(index)}. {routing}"
             : "";
-
-        // The same rule as the viewer's tree.
-        private static bool IsFailed(NodeView node) =>
-            node.Span.Status == "error" || Status(node.Span) >= 500 || node.Span.Events.Any(e => e.Name == "exception");
 
         private static string Label(NodeView node)
         {

@@ -186,7 +186,7 @@ public static class TraceAnalyzer
             if (s.EndUnixNano > maxEnd) maxEnd = s.EndUnixNano;
             if (sampling is null && s.Resource.TryGetValue("click_to_handler.sampling", out var sampObj) && sampObj is string sampStr)
                 sampling = sampStr;
-            if (s.Status == "error") hasError = true;
+            if (IsFailed(s)) hasError = true;
         }
 
         if (!seenAny) throw new InvalidOperationException("Sequence contains no elements.");
@@ -202,6 +202,10 @@ public static class TraceAnalyzer
             count,
             sampling ?? "unknown");
     }
+
+    /// <summary>True when the span status is error or its HTTP status is 5xx. An exception event alone is not a failure.</summary>
+    public static bool IsFailed(SpanRecord span) =>
+        span.Status == "error" || (span.Attributes.GetValueOrDefault("http.response.status_code") as long?) >= 500;
 
     internal static string KindOf(SpanRecord span)
     {

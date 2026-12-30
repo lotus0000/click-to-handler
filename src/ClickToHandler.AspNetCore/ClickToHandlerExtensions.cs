@@ -54,6 +54,11 @@ public static class ClickToHandlerExtensions
             disabledReason = $"the collector endpoint '{options.Endpoint}' is not an absolute http(s) URL";
             endpoint = null;
         }
+        else if (endpoint.AbsolutePath == "/")
+        {
+            endpoint = new Uri(endpoint, "/v1/traces");
+            options.Endpoint = endpoint.ToString();
+        }
         if (options.QueueCapacity < 1)
         {
             problems.Add($"QueueCapacity {options.QueueCapacity} is invalid; using {DefaultQueueCapacity}.");

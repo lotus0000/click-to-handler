@@ -19,8 +19,13 @@ internal sealed class ViewerLink(string[] args) : IAsyncDisposable
     private static readonly TimeSpan ProbeTime = TimeSpan.FromSeconds(3);
     // Windows tries for about two seconds before it reports that nothing listens at a port.
     private static readonly TimeSpan ConnectTime = TimeSpan.FromSeconds(10);
-    // No proxy: the viewer is on this machine.
-    private readonly HttpClient _client = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
+    // No proxy: the viewer is on this machine. Any certificate is accepted because ViewerLink only talks to loopback addresses.
+    private readonly HttpClient _client = new(new SocketsHttpHandler
+    {
+        UseProxy = false,
+        AllowAutoRedirect = false,
+        SslOptions = { RemoteCertificateValidationCallback = (_, _, _, _) => true },
+    }) { Timeout = Timeout.InfiniteTimeSpan };
     private readonly SemaphoreSlim _one = new(1, 1);
     private WebApplication? _app;
     private Uri? _started;
@@ -109,9 +114,12 @@ internal sealed class ViewerLink(string[] args) : IAsyncDisposable
         try
         {
             using var response = await _client.GetAsync(new Uri(address, "api/info"), limit.Token);
-            var info = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(limit.Token));
-            if (info.ValueKind == JsonValueKind.Object && info.TryGetProperty("version", out _) && info.TryGetProperty("sourceRoots", out var roots) && roots.ValueKind == JsonValueKind.Array)
-                return [.. roots.EnumerateArray().Select(r => r.ToString())];
+            if (response.IsSuccessStatusCode)
+            {
+                var info = JsonSerializer.Deserialize<JsonElement>(await response.Content.ReadAsStringAsync(limit.Token));
+                if (info.ValueKind == JsonValueKind.Object && info.TryGetProperty("version", out _) && info.TryGetProperty("sourceRoots", out var roots) && roots.ValueKind == JsonValueKind.Array)
+                    return [.. roots.EnumerateArray().Select(r => r.ToString())];
+            }
         }
         catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.ConnectionError) { return null; }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException || (e is OperationCanceledException && !cancel.IsCancellationRequested)) { }
@@ -138,10 +146,20 @@ internal sealed class ViewerLink(string[] args) : IAsyncDisposable
         if (theirs.Any(t => ours.Any(o => Inside(t, o) || Inside(o, t)))) return "";
         return $"\nThis viewer reads source files from {string.Join(", ", theirs)}, not from {string.Join(", ", ours)}. If that is another project, ask the user to close the viewer at {address}.";
 
-        static bool Inside(string path, string folder) =>
-            (Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar).StartsWith(
+        static bool Inside(string path, string folder)
+        {
+            path = Real(path);
+            folder = Real(folder);
+            return (Path.TrimEndingDirectorySeparator(path) + Path.DirectorySeparatorChar).StartsWith(
                 Path.TrimEndingDirectorySeparator(folder) + (Path.EndsInDirectorySeparator(folder) && Path.TrimEndingDirectorySeparator(folder) == folder ? "" : Path.DirectorySeparatorChar),
                 OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+
+        static string Real(string path)
+        {
+            try { return string.IsNullOrEmpty(path) ? path : Source.PdbSourceMap.RealPath(path); }
+            catch (Exception) { return path; }
+        }
     }
 
     private async Task StopAsync()

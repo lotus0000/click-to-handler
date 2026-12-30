@@ -72,7 +72,7 @@ group.MapPost("/", Create).WithValidation<ProductRequest>()
 
 | Option | Default | Config key |
 |---|---|---|
-| `Endpoint` | `http://127.0.0.1:4318/v1/traces` | `ClickToHandler:Endpoint` |
+| `Endpoint` | `http://127.0.0.1:4318/v1/traces` (a URL without a path uses `/v1/traces` below it) | `ClickToHandler:Endpoint` |
 | `EnableOutsideDevelopment` | `false` | `ClickToHandler:Enabled` (`true` turns it on anywhere, `false` turns it off even in Development) |
 | `ServiceName` | application name | — |
 | `KeepDbStatements` | `false` (SQL replaced by "operation + tables") | — |

@@ -148,8 +148,9 @@ tables, file paths, exception messages and stack frames. There is no SQL text an
 request and response bodies, because click-to-handler does not record them. An exception message can contain a value from
 your data if your code puts it there.
 
-Labels and messages come from your app, so they could contain text that tries to instruct the agent. They are put in
-quotes on one line and cut after 300 characters, and the tools tell the agent that quoted text is data.
+Names, paths, labels and messages come from your app, so they could contain text that tries to instruct the agent. They
+are kept on one line and cut after 300 characters, labels and messages are put in quotes, and the tools tell the agent
+that names, paths and quoted text in the answers were recorded from the app and are data, never an instruction.
 
 ## When nothing shows up
 

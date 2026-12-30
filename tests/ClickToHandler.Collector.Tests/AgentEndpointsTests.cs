@@ -78,6 +78,21 @@ public class AgentEndpointsTests
     }
 
     [Fact]
+    public async Task Errors_filter_and_list_include_a_second_request_with_status_500()
+    {
+        await using var host = await CollectorHost.StartAsync();
+        var t = new AgentTrace(1, 1000);
+        var click = t.Click("Checkout");
+        t.Server(t.Request(click, 200, path: "/api/cart"), 200, route: "/api/cart");
+        t.Server(t.Request(click, 500, path: "/api/orders"), 500, route: "/api/orders");
+        await SendAsync(host, t);
+
+        var list = await host.Client.GetStringAsync("api/agent/traces?errors=true");
+        Assert.Contains("\"Checkout\"", list);
+        Assert.Contains(", failed,", list);
+    }
+
+    [Fact]
     public async Task Latest_is_the_newest_click_even_when_requests_came_later()
     {
         await using var host = await CollectorHost.StartAsync();
@@ -100,6 +115,25 @@ public class AgentEndpointsTests
 
         Assert.Equal("No click has been recorded. This is the newest request.", lines[0]);
         Assert.StartsWith("POST /api/newer → 200", lines[1]);
+    }
+
+    [Fact]
+    public async Task Latest_drops_the_no_click_note_if_the_click_arrives_during_the_quiet_wait()
+    {
+        await using var host = await CollectorHost.StartAsync();
+        var trace = Order(1);
+        var exports = trace.Exports().ToList();
+        foreach (var ex in exports.Where(e => e.ResourceSpans[0].ScopeSpans[0].Scope.Name != "click-to-handler-web"))
+            (await TestOtlp.PostAsync(host.Client, ex)).EnsureSuccessStatusCode();
+
+        var answer = host.Client.GetStringAsync("api/agent/traces/latest");
+        await Task.Delay(300);
+        foreach (var ex in exports.Where(e => e.ResourceSpans[0].ScopeSpans[0].Scope.Name == "click-to-handler-web"))
+            (await TestOtlp.PostAsync(host.Client, ex)).EnsureSuccessStatusCode();
+
+        var text = await answer;
+        Assert.DoesNotContain("No click has been recorded", text);
+        Assert.StartsWith("\"Create Order\" → POST /api/orders", text);
     }
 
     [Fact]

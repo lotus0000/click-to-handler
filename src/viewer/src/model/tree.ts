@@ -65,7 +65,7 @@ export function traceBounds(roots: NodeView[]): { origin: bigint; totalMs: numbe
 
 export function isError(node: NodeView): boolean {
   const status = Number(node.span.attributes['http.response.status_code'] ?? 0)
-  return node.span.status === 'error' || status >= 500 || node.span.events.some(e => e.name === 'exception')
+  return node.span.status === 'error' || status >= 500
 }
 
 /** Pre-order rows, iterative (safe on 5,000-deep chains), children in start order; collapsed nodes hide descendants. */

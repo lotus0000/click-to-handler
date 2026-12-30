@@ -163,6 +163,20 @@ public class AnalyzerTests
         Assert.Equal("unknown", TraceAnalyzer.Summarize(T, spans).Sampling);
     }
 
+    [Fact]
+    public void IsFailed_uses_status_error_or_5xx_only()
+    {
+        var ok500 = Spans(("api", "Microsoft.AspNetCore", TestOtlp.Span(T, TestOtlp.SpanId(1), null, "GET /", SpanKind.Server, 0, 1, ("http.response.status_code", 500L))));
+        Assert.True(TraceAnalyzer.IsFailed(ok500[0]));
+        Assert.True(TraceAnalyzer.Summarize(T, ok500).HasError);
+
+        var exOnlySpan = TestOtlp.Span(T, TestOtlp.SpanId(1), null, "handler H", SpanKind.Internal, 0, 1);
+        exOnlySpan.Events.Add(new OpenTelemetry.Proto.Trace.V1.Span.Types.Event { Name = "exception" });
+        var exOnly = Spans(("api", "ClickToHandler.Components", exOnlySpan));
+        Assert.False(TraceAnalyzer.IsFailed(exOnly[0]));
+        Assert.False(TraceAnalyzer.Summarize(T, exOnly).HasError);
+    }
+
     /// <summary>
     /// A Windows pool thread has 1.5 MB of stack, too little to write 2,000 nested levels. This one has less on every
     /// system, so a missing fix ends the test run with "Stack overflow" everywhere and not only on Windows.
@@ -343,7 +357,7 @@ public class AnalyzerTests
             server?.Attributes.GetValueOrDefault("http.request.method") as string,
             server?.Attributes.GetValueOrDefault("http.route") as string,
             server?.Attributes.GetValueOrDefault("http.response.status_code") as long?,
-            spans.Any(s => s.Status == "error"), spans.Count, sampling);
+            spans.Any(TraceAnalyzer.IsFailed), spans.Count, sampling);
 
         var rootViews = roots.Select(Build).ToList();
         var flatNodes = Descendants(rootViews).ToList();
