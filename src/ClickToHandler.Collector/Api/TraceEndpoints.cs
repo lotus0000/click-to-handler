@@ -11,7 +11,8 @@ namespace ClickToHandler.Collector.Api;
 internal static class TraceEndpoints
 {
     // System.Text.Json writes nested spans by recursion. A pool thread's stack (1.5 MB on Windows and macOS) runs out just
-    // below 2,000 levels on Windows, and a stack overflow ends the process. A trace cannot be deeper than its span count.
+    // below 2,000 levels on Windows, and a stack overflow ends the process. Spans cannot be nested deeper than their count,
+    // so a trace with fewer spans than this is safe on the calling thread.
     private const int DeepTraceSpans = 500;
     private const int DeepTraceStackBytes = 16 * 1024 * 1024;
 
