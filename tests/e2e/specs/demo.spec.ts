@@ -70,6 +70,30 @@ test('Out of stock: 500, the exception on the handler, and Explain names it', as
   await expect(viewer.getByRole('region', { name: 'Errors' })).toContainText('Out of stock: MON-27')
 })
 
+test('a failed order shows the line that threw, and each line that led to it', async ({ context }) => {
+  rmSync(recorderFile, { force: true })
+  const { shop, viewer } = await openBoth(context)
+  await shop.getByRole('button', { name: 'Create Order (out of stock)' }).click()
+  await expect(trace(viewer).getByText('Create order (out of stock)', { exact: true }).first()).toBeVisible()
+
+  const file = `${repo}/samples/MinimalApiSample/Orders/OrderService.cs`
+  const line = readFileSync(file, 'utf8').split('\n').findIndex(l => l.includes('Out of stock')) + 1
+  const frames = inspector(viewer).getByRole('list', { name: 'Stack frames' }).getByRole('button')
+  await expect(frames.first()).toHaveText(`OrderService.CreateAsyncMinimalApiSample/Orders/OrderService.cs:${line}`)
+  await expect(frames.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(inspector(viewer).getByText('Thrown here')).toBeVisible()
+  await expect(inspector(viewer).locator('.cth-thrown')).toBeInViewport()
+  await expect(inspector(viewer).locator('.monaco-editor')).toContainText('Out of stock')
+
+  await inspector(viewer).getByRole('button', { name: 'Open in code-server' }).click()
+  await expect(inspector(viewer).getByRole('status')).toHaveText(/^Opened .*OrderService\.cs:\d+ in code-server$/)
+  expect(readFileSync(recorderFile, 'utf8').trim().split('\n')).toEqual(['-r', '-g', `${file}:${line}`])
+
+  await frames.filter({ hasText: 'OrderEndpoints.CreateOrder' }).click()
+  await expect(inspector(viewer).getByText('Called from here')).toBeVisible()
+  await expect(inspector(viewer).locator('.monaco-editor')).toContainText('CreateOrder')
+})
+
 test('a bare XMLHttpRequest after a click is linked by timing', async ({ context }) => {
   const { shop, viewer } = await openBoth(context)
 
@@ -87,7 +111,7 @@ test('a bare XMLHttpRequest after a click is linked by timing', async ({ context
 
   await shop.getByRole('button', { name: 'Load products with XHR' }).click()
   await expect(trace(viewer).getByText('Load products with XHR', { exact: true }).first()).toBeVisible()
-  await expect(trace(viewer).getByText('heuristic').first()).toBeVisible()
+  await expect(trace(viewer).getByText('linked by timing').first()).toBeVisible()
   await expect(rows(viewer).filter({ hasText: 'browser-request' }).first()).toBeVisible()
   await expect(rows(viewer).filter({ hasText: 'GET /api/products' }).first()).toBeVisible()
 })
@@ -97,7 +121,7 @@ test('Refresh products is linked by timing; Axios with ix.axiosConfig() is linke
 
   await shop.getByRole('button', { name: 'Refresh products' }).click()
   await expect(trace(viewer).getByText('Refresh products', { exact: true }).first()).toBeVisible()
-  await expect(trace(viewer).getByText('heuristic').first()).toBeVisible()
+  await expect(trace(viewer).getByText('linked by timing').first()).toBeVisible()
 
   await shop.getByRole('button', { name: 'Create Order (Axios)' }).click()
   await expect(shop.getByRole('status')).toHaveText('Order created with Axios (HTTP 201)')

@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <!-- For other-origin.spec.ts only: an API on another port than the page, with a CORS policy that allows no extra headers. -->
+  <ItemGroup>
+    <ProjectReference Include="../../../src/ClickToHandler.AspNetCore/ClickToHandler.AspNetCore.csproj" />
+  </ItemGroup>
+  <Import Project="../../../src/ClickToHandler.AspNetCore/buildTransitive/ClickToHandler.AspNetCore.targets" />
+</Project>
