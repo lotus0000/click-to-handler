@@ -80,6 +80,7 @@ public class StartupTests
         Assert.Equal(0, exitCode);
         Assert.Contains("--urls", output.ToString());
         Assert.Contains("--source-root", output.ToString());
+        Assert.Contains("https://code.example.com/absproxy/4318/", output.ToString());
     }
 
     [Fact]
