@@ -47,8 +47,9 @@ public static class CollectorApp
         builder.Services.ConfigureHttpJsonOptions(json =>
         {
             json.SerializerOptions.PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase;
-            // A trace view nests two JSON levels per span level; a full-depth chain must still serialize.
-            json.SerializerOptions.MaxDepth = options.Limits.MaxSpansPerTrace * 2 + 64;
+            // A trace view nests two JSON levels per span level; cap at 2,000 levels so deeper chains fail cleanly
+            // instead of overflowing the stack during JSON serialization.
+            json.SerializerOptions.MaxDepth = Math.Min(options.Limits.MaxSpansPerTrace, 2000) * 2 + 64;
         });
 
         var app = builder.Build();

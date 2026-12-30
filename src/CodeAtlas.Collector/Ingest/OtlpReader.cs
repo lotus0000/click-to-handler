@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.IO.Compression;
 using CodeAtlas.Otlp;
 using Google.Protobuf;
@@ -19,29 +20,40 @@ internal static class OtlpReader
         if (!isProtobuf && !isJson) throw new BadHttpRequestException($"Unsupported content type '{contentType}'.", StatusCodes.Status415UnsupportedMediaType);
 
         Stream body = request.Body;
+        GZipStream? gzip = null;
         if (string.Equals(request.Headers.ContentEncoding, "gzip", StringComparison.OrdinalIgnoreCase))
-            body = new GZipStream(body, CompressionMode.Decompress);
-        var bytes = await ReadLimitedAsync(body);
+            body = gzip = new GZipStream(body, CompressionMode.Decompress, leaveOpen: true);
 
         try
         {
-            return isProtobuf
-                ? ExportTraceServiceRequest.Parser.ParseFrom(bytes)
-                : OtlpJson.ParseTraces(System.Text.Encoding.UTF8.GetString(bytes));
+            var initialCapacity = gzip is null && request.ContentLength is > 0 and <= MaxBody ? (int)request.ContentLength : 0;
+            using var buffer = initialCapacity > 0 ? new MemoryStream(initialCapacity) : new MemoryStream();
+            await ReadLimitedAsync(body, buffer);
+            var payload = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
+
+            try
+            {
+                return isProtobuf
+                    ? ExportTraceServiceRequest.Parser.ParseFrom(payload)
+                    : OtlpJson.ParseTraces(System.Text.Encoding.UTF8.GetString(payload));
+            }
+            catch (Exception e) when (e is InvalidProtocolBufferException or InvalidJsonException or System.Text.Json.JsonException or FormatException or ArgumentException)
+            {
+                throw new BadHttpRequestException($"Malformed OTLP body: {e.Message}", StatusCodes.Status400BadRequest);
+            }
         }
-        catch (Exception e) when (e is InvalidProtocolBufferException or InvalidJsonException or System.Text.Json.JsonException or FormatException)
+        finally
         {
-            throw new BadHttpRequestException($"Malformed OTLP body: {e.Message}", StatusCodes.Status400BadRequest);
+            if (gzip is not null) await gzip.DisposeAsync();
         }
     }
 
-    private static async Task<byte[]> ReadLimitedAsync(Stream body)
+    private static async Task ReadLimitedAsync(Stream body, MemoryStream buffer)
     {
-        using var buffer = new MemoryStream();
-        var chunk = new byte[81920];
-        int read;
+        var chunk = ArrayPool<byte>.Shared.Rent(81920);
         try
         {
+            int read;
             while ((read = await body.ReadAsync(chunk)) > 0)
             {
                 if (buffer.Length + read > MaxBody)
@@ -53,6 +65,9 @@ internal static class OtlpReader
         {
             throw new BadHttpRequestException($"Invalid gzip body: {e.Message}", StatusCodes.Status400BadRequest);
         }
-        return buffer.ToArray();
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(chunk);
+        }
     }
 }

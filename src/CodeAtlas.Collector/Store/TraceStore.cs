@@ -280,12 +280,18 @@ internal sealed class TraceStore(StoreLimits limits)
     {
         AnyValue.ValueOneofCase.StringValue => Cut(value.StringValue),
         AnyValue.ValueOneofCase.IntValue => value.IntValue,
-        AnyValue.ValueOneofCase.DoubleValue => value.DoubleValue,
+        AnyValue.ValueOneofCase.DoubleValue => FiniteOrText(value.DoubleValue),
         AnyValue.ValueOneofCase.BoolValue => value.BoolValue,
         AnyValue.ValueOneofCase.ArrayValue => ArrayValues(value.ArrayValue),
         AnyValue.ValueOneofCase.BytesValue => Convert.ToBase64String(value.BytesValue.Span),
         _ => null,
     };
+
+    private static object FiniteOrText(double value) =>
+        double.IsFinite(value) ? value
+        : double.IsNaN(value) ? "NaN"
+        : double.IsPositiveInfinity(value) ? "Infinity"
+        : "-Infinity";
 
     private List<object?> ArrayValues(ArrayValue array)
     {
