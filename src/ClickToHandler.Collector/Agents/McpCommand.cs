@@ -56,8 +56,6 @@ internal static class McpCommand
         await Task.WhenAny(run, input.Ended, Task.Delay(Timeout.Infinite, stop.Token));
         // Whatever still hangs after this must not keep the process, its viewer and its port alive.
         using var lastResort = new Timer(_ => Environment.Exit(0), null, TimeSpan.FromSeconds(1.7), Timeout.InfiniteTimeSpan);
-        // A client that wrote its last question and closed stdin still gets a quick answer.
-        if (!stop.IsCancellationRequested) await Task.WhenAny(run, Task.Delay(300));
         await stop.CancelAsync();
         await warmUp;
         await link.DisposeAsync();
@@ -73,7 +71,14 @@ internal static class McpCommand
         public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
         {
             var read = 0;
-            try { return read = await inner.ReadAsync(buffer, cancellationToken); }
+            try
+            {
+                read = await inner.ReadAsync(buffer, cancellationToken);
+                // The server drops its answers when it sees the end. A client that writes its questions and closes stdin
+                // at once (a pipe in a shell) still gets the quick ones.
+                if (read == 0 && buffer.Length > 0) await Task.Delay(300, cancellationToken);
+                return read;
+            }
             finally { if (read == 0 && buffer.Length > 0) _ended.TrySetResult(); }
         }
 

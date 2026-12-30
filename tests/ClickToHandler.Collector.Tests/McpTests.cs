@@ -107,6 +107,18 @@ public class McpTests
     }
 
     [Fact]
+    public async Task Answers_a_question_that_is_piped_in()
+    {
+        await using var mcp = McpProcess.Start($"--urls=http://127.0.0.1:{McpProcess.FreePort()}");
+
+        var hello = mcp.RequestAsync("initialize", new { protocolVersion = "2025-06-18", capabilities = new { }, clientInfo = new { name = "test", version = "1" } });
+        var took = await mcp.CloseAsync();
+
+        Assert.Equal("click-to-handler", (await hello).GetProperty("serverInfo").GetProperty("name").GetString());
+        Assert.True(took.TotalSeconds < 2, $"Ending took {took}.");
+    }
+
+    [Fact]
     public async Task Records_before_the_first_question()
     {
         var port = McpProcess.FreePort();
