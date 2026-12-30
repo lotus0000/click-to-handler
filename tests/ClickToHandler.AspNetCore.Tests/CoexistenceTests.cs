@@ -13,7 +13,7 @@ using OpenTelemetry.Trace;
 namespace ClickToHandler.AspNetCore.Tests;
 
 /// <summary>
-/// GATE (spec §5.4, option B): beside an app with its own tracing, click-to-handler is a pure observer. The app's sampling
+/// GATE: beside an app with its own tracing, click-to-handler is a pure observer. The app's sampling
 /// decisions, exports, enrich callbacks, processors, activity flags and parent links must be identical with and without
 /// it, and click-to-handler shows exactly what the app samples. If any test here fails, stop and report to the maintainer.
 /// </summary>
