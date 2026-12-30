@@ -108,8 +108,13 @@ describe('tree', () => {
     for (let cur = index.parentById.get(database.span.spanId); cur; cur = index.parentById.get(cur.span.spanId)) chain.push(cur.kind)
     expect(chain.reverse()).toEqual(['interaction', 'browser-request', 'server', 'endpoint', 'handler'])
     expect(defaultSelection(success.roots)).toBe(handler.span.spanId)
-    // No executed method in the heuristic trace: the first server span is selected.
-    expect(findNode(heuristic.roots, defaultSelection(heuristic.roots)!)!.kind).toBe('server')
+    // No executed method in the heuristic trace, but the endpoint has a method from routing: pick it before the server span.
+    const heuristicEndpoint = rows(heuristic.roots, new Set(), 200).find(r => r.node.kind === 'endpoint')!.node
+    expect(defaultSelection(heuristic.roots)).toBe(heuristicEndpoint.span.spanId)
+    // Without any method identity at all, fall back to the first server span.
+    const stripCode = (n: NodeView): NodeView => ({ ...n, code: null, children: n.children.map(stripCode) })
+    const noCodeRoots = heuristic.roots.map(stripCode)
+    expect(findNode(noCodeRoots, defaultSelection(noCodeRoots)!)!.kind).toBe('server')
   })
 
   it('drops repeated kind prefixes for tree display without touching unrelated names', () => {

@@ -178,16 +178,18 @@ export function treeSpanName(kind: string, name: string): string {
   return stripped.length > 0 ? stripped : name
 }
 
-/** The first executed method if there is one (what the developer usually wants), else the first server span, else the first root. */
+/** The first executed method if there is one (what the developer usually wants), else the first routing method, else the first server span, else the first root. */
 export function defaultSelection(roots: NodeView[]): string | undefined {
   let executed: string | undefined
+  let routing: string | undefined
   let firstServer: string | undefined
   walkTree(roots, node => {
     if (node.code?.evidence === 'executed') {
       executed = node.span.spanId
       return false
     }
+    if (routing === undefined && node.code?.evidence === 'routing') routing = node.span.spanId
     if (firstServer === undefined && node.kind === 'server') firstServer = node.span.spanId
   })
-  return executed ?? firstServer ?? roots[0]?.span.spanId
+  return executed ?? routing ?? firstServer ?? roots[0]?.span.spanId
 }
