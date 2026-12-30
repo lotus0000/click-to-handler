@@ -10,7 +10,8 @@
     "statusCode": 200,
     "hasError": false,
     "spanCount": 7,
-    "sampling": "click-to-handler"
+    "sampling": "click-to-handler",
+    "otherOrigin": null
   },
   "roots": [
     {
@@ -76,7 +77,7 @@
           "gaps": [
             {
               "kind": "uncovered-time",
-              "message": "3.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+              "message": "3.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
               "ms": 3
             }
           ],
@@ -114,7 +115,7 @@
               "gaps": [
                 {
                   "kind": "uncovered-time",
-                  "message": "2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+                  "message": "2.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
                   "ms": 2
                 }
               ],
@@ -155,17 +156,18 @@
                     "mvid": "0f0f0f0f-0000-4000-8000-000000000001",
                     "token": 100663299,
                     "function": "Fixture.Orders.LoadAsync",
-                    "evidence": "routing"
+                    "evidence": "routing",
+                    "place": null
                   },
                   "gaps": [
                     {
                       "kind": "uncovered-time",
-                      "message": "8.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+                      "message": "8.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
                       "ms": 8
                     },
                     {
                       "kind": "handler-not-recorded",
-                      "message": "The handler's execution was not recorded: there is no handler or action span. A filter such as validation may have ended the request first, or WithClickToHandlerSpan is not enabled for this endpoint.",
+                      "message": "The method has no step of its own. Add `.WithClickToHandlerSpan()` to the endpoint to see it; a filter such as validation may also have answered first.",
                       "ms": null
                     }
                   ],
@@ -200,13 +202,17 @@
                       "correlation": null,
                       "code": null,
                       "gaps": [],
-                      "children": []
+                      "children": [],
+                      "exceptions": []
                     }
-                  ]
+                  ],
+                  "exceptions": []
                 }
-              ]
+              ],
+              "exceptions": []
             }
-          ]
+          ],
+          "exceptions": []
         },
         {
           "span": {
@@ -244,9 +250,11 @@
               "ms": null
             }
           ],
-          "children": []
+          "children": [],
+          "exceptions": []
         }
-      ]
+      ],
+      "exceptions": []
     },
     {
       "span": {
@@ -284,7 +292,8 @@
           "ms": null
         }
       ],
-      "children": []
+      "children": [],
+      "exceptions": []
     }
   ],
   "truncated": false,
@@ -329,28 +338,28 @@
     },
     {
       "kind": "visibility",
-      "text": "GET /api/products: 3.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+      "text": "GET /api/products: 3.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
       "spanIds": [
         "0000000000000302"
       ]
     },
     {
       "kind": "visibility",
-      "text": "GET /api/products: 2.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+      "text": "GET /api/products: 2.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
       "spanIds": [
         "0000000000000303"
       ]
     },
     {
       "kind": "visibility",
-      "text": "endpoint GET /api/products: 8.0 ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.",
+      "text": "endpoint GET /api/products: 8.0 ms were spent in this step itself or in calls that are not recorded, such as your own services.",
       "spanIds": [
         "0000000000000304"
       ]
     },
     {
       "kind": "visibility",
-      "text": "endpoint GET /api/products: The handler's execution was not recorded: there is no handler or action span. A filter such as validation may have ended the request first, or WithClickToHandlerSpan is not enabled for this endpoint.",
+      "text": "endpoint GET /api/products: The method has no step of its own. Add `.WithClickToHandlerSpan()` to the endpoint to see it; a filter such as validation may also have answered first.",
       "spanIds": [
         "0000000000000304"
       ]

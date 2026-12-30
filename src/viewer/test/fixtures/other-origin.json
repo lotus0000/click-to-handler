@@ -1,0 +1,119 @@
+{
+  "summary": {
+    "traceId": "000000000000000000000000000000b1",
+    "startUnixNano": "1700000000000000000",
+    "durationMs": 40,
+    "interaction": "Create order",
+    "correlation": "heuristic",
+    "method": null,
+    "route": null,
+    "statusCode": null,
+    "hasError": false,
+    "spanCount": 2,
+    "sampling": "unknown",
+    "otherOrigin": {
+      "origin": "https://localhost:7042",
+      "method": "POST",
+      "path": "/api/orders",
+      "statusCode": 201
+    }
+  },
+  "roots": [
+    {
+      "span": {
+        "traceId": "000000000000000000000000000000b1",
+        "spanId": "0000000000000401",
+        "parentSpanId": null,
+        "name": "interaction: Create order",
+        "kind": "internal",
+        "service": "sample-web",
+        "scope": "click-to-handler-web",
+        "startUnixNano": "1700000000000000000",
+        "endUnixNano": "1700000000000000000",
+        "status": "unset",
+        "statusMessage": null,
+        "attributes": {
+          "click_to_handler.interaction.name": "Create order",
+          "click_to_handler.correlation": "heuristic"
+        },
+        "events": [],
+        "resource": {
+          "service.name": "sample-web"
+        },
+        "durationMs": 0
+      },
+      "kind": "interaction",
+      "evidence": "executed",
+      "correlation": "heuristic",
+      "code": null,
+      "gaps": [],
+      "children": [
+        {
+          "span": {
+            "traceId": "000000000000000000000000000000b1",
+            "spanId": "0000000000000402",
+            "parentSpanId": "0000000000000401",
+            "name": "POST https://localhost:7042/api/orders",
+            "kind": "client",
+            "service": "sample-web",
+            "scope": "click-to-handler-web",
+            "startUnixNano": "1700000000002000000",
+            "endUnixNano": "1700000000040000000",
+            "status": "unset",
+            "statusMessage": null,
+            "attributes": {
+              "http.request.method": "POST",
+              "url.path": "/api/orders",
+              "click_to_handler.request.origin": "https://localhost:7042",
+              "http.response.status_code": 201,
+              "click_to_handler.correlation": "heuristic"
+            },
+            "events": [],
+            "resource": {
+              "service.name": "sample-web"
+            },
+            "durationMs": 38
+          },
+          "kind": "browser-request",
+          "evidence": "executed",
+          "correlation": "heuristic",
+          "code": null,
+          "gaps": [
+            {
+              "kind": "other-origin",
+              "message": "This request went to https://localhost:7042, another origin, so its server steps are a separate entry. To join them, set `clickToHandler({ propagateTo: ['https://localhost:7042'] })` in the Vite config. The API's CORS policy must allow the `traceparent` header; `AllowAnyHeader()` does.",
+              "ms": null
+            }
+          ],
+          "children": [],
+          "exceptions": []
+        }
+      ],
+      "exceptions": []
+    }
+  ],
+  "truncated": false,
+  "explanation": [
+    {
+      "kind": "entry",
+      "text": "The interaction \"Create order\" likely triggered this request (linked by timing, not proven).",
+      "spanIds": [
+        "0000000000000401"
+      ]
+    },
+    {
+      "kind": "slowest",
+      "text": "Slowest recorded operations: POST https://localhost:7042/api/orders (38.0 ms).",
+      "spanIds": [
+        "0000000000000402"
+      ]
+    },
+    {
+      "kind": "visibility",
+      "text": "POST https://localhost:7042/api/orders: This request went to https://localhost:7042, another origin, so its server steps are a separate entry. To join them, set `clickToHandler({ propagateTo: ['https://localhost:7042'] })` in the Vite config. The API's CORS policy must allow the `traceparent` header; `AllowAnyHeader()` does.",
+      "spanIds": [
+        "0000000000000402"
+      ]
+    }
+  ]
+}

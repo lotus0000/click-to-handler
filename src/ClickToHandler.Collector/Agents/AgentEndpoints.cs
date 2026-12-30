@@ -21,6 +21,7 @@ internal static class AgentEndpoints
     {
         var store = app.Services.GetRequiredService<TraceStore>();
         var map = app.Services.GetRequiredService<PdbSourceMap>();
+        var source = app.Services.GetRequiredService<SourceLookup>();
         var options = app.Services.GetRequiredService<CollectorOptions>();
         var stopping = app.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
         var arrivals = new Arrivals(store);
@@ -54,6 +55,7 @@ internal static class AgentEndpoints
         app.MapGet("/api/agent/traces/latest", (HttpRequest request) => Answer(request, async cancel =>
         {
             var all = Newest();
+            all.RemoveAll(TraceAnalyzer.IsAcceptedPreflight);
             if (all.Count == 0) return Text(NothingYet);
             if (all.Find(t => t.Interaction is not null) is { } click) return await TraceAsync(request, click.TraceId, noteIfNoClick: false, cancel);
             var newest = all.Find(t => t.Method is not null) ?? all[0];
@@ -101,22 +103,13 @@ internal static class AgentEndpoints
         {
             if (!store.TryGet(traceId, out var spans, out var truncated))
                 return Text($"There is no trace \"{TraceText.Clean(traceId, 40)}\". It may be too old, or the viewer was restarted; list the traces to see what is recorded.", StatusCodes.Status404NotFound);
-            var view = TraceAnalyzer.Analyze(traceId, spans, truncated, DateTimeOffset.UtcNow);
+            var view = TraceAnalyzer.Analyze(traceId, spans, truncated, DateTimeOffset.UtcNow, source);
             var note = noteIfNoClick && view.Summary.Interaction is null ? "No click has been recorded. This is the newest request." : null;
             return Text(TraceText.Trace(view, Context(request), note));
         }
 
-        TextContext Context(HttpRequest request) => new(Locate, PathOf, DateTimeOffset.UtcNow,
+        TextContext Context(HttpRequest request) => new(source.Locate, PathOf, DateTimeOffset.UtcNow,
             options.PublicUrl?.ToString() ?? $"{request.Scheme}://{request.Host}/", options.SourceRoots[0]);
-
-        SourceLocation Locate(CodeRef code)
-        {
-            try { return map.Resolve(code.Assembly, Guid.TryParse(code.Mvid, out var mvid) ? mvid : Guid.Empty, unchecked((int)code.Token)); }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or BadImageFormatException or ArgumentException)
-            {
-                return SourceLocation.Refused("The source could not be read; a build may be running.");
-            }
-        }
 
         string? PathOf(string file)
         {

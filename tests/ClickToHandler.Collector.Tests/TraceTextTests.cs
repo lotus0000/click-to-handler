@@ -1,5 +1,6 @@
 using System.Text.RegularExpressions;
 using ClickToHandler.Collector.Agents;
+using ClickToHandler.Collector.Analysis;
 using ClickToHandler.Collector.Store;
 using ClickToHandler.Collector.Tests.Support;
 
@@ -85,8 +86,22 @@ public class TraceTextTests
 
         Assert.Contains("Routed to Shop.OrderEndpoints.CreateOrder; whether it ran is not recorded.", text);
         Assert.Contains("src/Shop/OrderEndpoints.cs:42", text);
-        Assert.Contains("The handler's execution was not recorded", text);
+        Assert.Single(Regex.Matches(text, "whether it ran is not recorded"));
+        Assert.Single(Regex.Matches(text, "The method has no step of its own. Add `.WithClickToHandlerSpan\\(\\)`"));
         Assert.DoesNotContain("Methods that the handler called", text);
+    }
+
+    [Fact]
+    public void A_request_to_another_origin_says_where_it_went_and_how_to_join_it()
+    {
+        var t = new AgentTrace();
+        t.OtherOrigin(t.Click());
+        var text = Text(t);
+
+        Assert.StartsWith("\"Create Order\" → POST https://localhost:7042/api/orders → 201, its server steps are a separate entry, 60 ms", text);
+        Assert.Contains("This request went to https://localhost:7042, another origin, so its server steps are a separate entry.", text);
+        Assert.Contains("To join them, set `clickToHandler({ propagateTo: ['https://localhost:7042'] })` in the Vite config. The API's CORS policy must allow the `traceparent` header; `AllowAnyHeader()` does.", text);
+        Assert.DoesNotContain("No server span received", text);
     }
 
     [Fact]
@@ -98,8 +113,7 @@ public class TraceTextTests
         var text = Text(t);
 
         Assert.Contains("database SELECT orphans: Parent span not received yet", text);
-        Assert.Contains("ms of this span is not covered by any child span.", text);
-        Assert.Single(Regex.Matches(text, "it does not mean nothing ran"));
+        Assert.Single(Regex.Matches(text, "ms were spent in this step itself or in calls that are not recorded, such as your own services."));
     }
 
     [Fact]
@@ -255,7 +269,8 @@ public class TraceTextTests
         var ep2 = t2.Endpoint(t2.Server(t2.Request(t2.Click(), 403), 403));
         t2.Fail(t2.Database(ep2, "SELECT roles"), "Npgsql.PostgresException", "permission denied");
 
-        Assert.Contains("A step failed inside endpoint POST /api/orders, src/Shop/OrderEndpoints.cs:42. The endpoint itself did not fail. Routed to Shop.OrderEndpoints.CreateOrder; whether it ran is not recorded.", Text(t2));
+        Assert.Contains("A step failed inside endpoint POST /api/orders, src/Shop/OrderEndpoints.cs:42. The endpoint itself did not fail.\n", Text(t2));
+        Assert.Contains("Routed to Shop.OrderEndpoints.CreateOrder; whether it ran is not recorded.", Text(t2));
     }
 
     [Fact]
@@ -295,7 +310,7 @@ public class TraceTextTests
     [InlineData("Shop.Web.OrderEndpoints.MapOrders (lambda)", "OrderEndpoints.MapOrders (lambda)")]
     [InlineData("Shop.OrderService..ctor()", "OrderService..ctor")]
     [InlineData("Main", "Main")]
-    public void Method_names_are_short_and_readable(string full, string expected) => Assert.Equal(expected, TraceText.MethodName(full));
+    public void Method_names_are_short_and_readable(string full, string expected) => Assert.Equal(expected, StackFrames.MethodName(full));
 
     [Fact]
     public void At_most_five_frames()

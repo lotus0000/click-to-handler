@@ -14,5 +14,12 @@ internal static class SourceEndpoints
             var (location, text) = map.ResolveWithText(assembly, mvid, token);
             return Results.Ok(new { location, text });
         });
+
+        // A recorded stack frame, named by its place in the record. The path is never in the request.
+        app.MapGet("/api/source/frame", (SourceLookup source, string trace, string span, int exception, int frame) =>
+        {
+            var (location, text) = source.Frame(trace, span, exception, frame);
+            return Results.Ok(new { location, text });
+        });
     }
 }

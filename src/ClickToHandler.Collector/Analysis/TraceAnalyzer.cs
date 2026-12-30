@@ -1,4 +1,5 @@
 using System.Globalization;
+using ClickToHandler.Collector.Source;
 using ClickToHandler.Collector.Store;
 
 namespace ClickToHandler.Collector.Analysis;
@@ -12,10 +13,12 @@ public static class TraceAnalyzer
     public const string MissingParent = "Parent span not received yet: it may still be in an export batch, sampled out, or its export failed.";
     public const string NoServerSpan = "No server span received for this request. The backend may not be instrumented, the span may be sampled out, or its export was delayed or failed.";
     public const string ParentCycle = "This span's parent links form a cycle, so where it belongs in the tree is unknown.";
-    public const string HandlerNotRecorded = "The handler's execution was not recorded: there is no handler or action span. A filter such as validation may have ended the request first, or WithClickToHandlerSpan is not enabled for this endpoint.";
+    public const string HandlerNotRecorded = "The method has no step of its own. Add `.WithClickToHandlerSpan()` to the endpoint to see it; a filter such as validation may also have answered first.";
+    /// <summary>Set by the browser on a request to another origin that it left unchanged, so the server could not join it.</summary>
+    internal const string OriginAttribute = "click_to_handler.request.origin";
     private const ulong ServerSpanGraceNanos = 5_000_000_000UL;
 
-    public static TraceView Analyze(string traceId, IReadOnlyList<SpanRecord> spans, bool truncated, DateTimeOffset now)
+    internal static TraceView Analyze(string traceId, IReadOnlyList<SpanRecord> spans, bool truncated, DateTimeOffset now, SourceLookup? source = null)
     {
         var count = spans.Count;
         var summary = Summarize(traceId, spans);
@@ -102,6 +105,9 @@ public static class TraceAnalyzer
         }
 
         var nowNanos = (ulong)now.ToUnixTimeMilliseconds() * 1_000_000;
+        var places = new Dictionary<CodeRef, SourceLocation>();
+        var frames = source is null ? null : OwnFrames(spans, source);
+        var named = frames is null ? null : NamedByStack(spans, parentIndex, state, frames, source!, places);
         var nodes = new NodeView[count];
         var hasServerDesc = new bool[count];
         var hasHandlerOrActionDesc = new bool[count];
@@ -137,26 +143,103 @@ public static class TraceAnalyzer
 
             var kind = KindOf(span);
             var code = CodeOf(span);
+            IReadOnlyList<ExceptionView> exceptions = [];
+            if (source is not null)
+            {
+                exceptions = ExceptionsOf(frames![idx], code, source, places);
+                if (named!.Contains(idx) && !childHasHandlerOrAction && code is not null) code = code with { Evidence = "stack" };
+                if (code?.Function == StackFrames.InlineLambda && Locate(code, source, places) is { Found: true, File: { } file } place)
+                    code = code with { Place = $"{Path.GetFileName(file)}:{place.NavigationLine}" };
+            }
             List<Gap>? gaps = null;
 
             if (span.ParentSpanId is not null && parentIndex[idx] < 0)
                 (gaps ??= []).Add(new("missing-parent", MissingParent));
             if (state[idx] == 3)
                 (gaps ??= []).Add(new("parent-cycle", ParentCycle));
-            if (kind is "browser-request" or "http-client" && !childHasServer && nowNanos > span.EndUnixNano + ServerSpanGraceNanos)
+            if (kind == "browser-request" && !childHasServer && span.Attributes.GetValueOrDefault(OriginAttribute) is string origin)
+                (gaps ??= []).Add(new("other-origin", OtherOrigin(origin, answered: span.Attributes.ContainsKey("http.response.status_code"))));
+            else if (kind is "browser-request" or "http-client" && !childHasServer && nowNanos > span.EndUnixNano + ServerSpanGraceNanos)
                 (gaps ??= []).Add(new("no-server-span", NoServerSpan));
             if (kids.Length > 0 && UncoveredSorted(span, kids) is var ms and >= 1)
-                (gaps ??= []).Add(new("uncovered-time", $"{ms.ToString("0.0", CultureInfo.InvariantCulture)} ms of this span is not covered by any child span. That time is unexplained by telemetry; it does not mean nothing ran.", ms));
+                (gaps ??= []).Add(new("uncovered-time", UncoveredTime(ms), ms));
             if (kind == "endpoint" && code?.Evidence == "routing" && !childHasHandlerOrAction)
                 (gaps ??= []).Add(new("handler-not-recorded", HandlerNotRecorded));
 
             span.Attributes.TryGetValue("click_to_handler.correlation", out var correlationObj);
-            nodes[idx] = new NodeView(span, kind, "executed", correlationObj as string, code, gaps is null ? [] : gaps, kids);
+            nodes[idx] = new NodeView(span, kind, "executed", correlationObj as string, code, gaps is null ? [] : gaps, kids) { Exceptions = exceptions };
         }
 
         var rootViews = new NodeView[rootIndices.Count];
         for (var i = 0; i < rootIndices.Count; i++) rootViews[i] = nodes[rootIndices[i]];
         return new TraceView(summary, rootViews, truncated, Explainer.Explain(summary, rootViews));
+    }
+
+    internal static string UncoveredTime(double ms) =>
+        $"{ms.ToString("0.0", CultureInfo.InvariantCulture)} ms were spent in this step itself or in calls that are not recorded, such as your own services.";
+
+    // Without an answer nobody knows whether the request arrived.
+    internal static string OtherOrigin(string origin, bool answered) =>
+        $"This request went to {origin}, another origin{(answered ? ", so its server steps are" : ". If it arrived, its server steps are")} a separate entry. "
+        + $"To join them, set `clickToHandler({{ propagateTo: ['{origin}'] }})` in the Vite config. The API's CORS policy must allow the `traceparent` header; `AllowAnyHeader()` does.";
+
+    /// <summary>The name to show for a step: an inline endpoint is named by its place.</summary>
+    internal static string NameOf(NodeView node) =>
+        node.Code?.Place is { } place ? node.Span.Name.Replace(StackFrames.InlineLambda, place) : node.Span.Name;
+
+    private static SourceLocation Locate(CodeRef code, SourceLookup source, Dictionary<CodeRef, SourceLocation> places) =>
+        places.TryGetValue(code with { Evidence = "" }, out var place) ? place : places[code with { Evidence = "" }] = source.Locate(code);
+
+    /// <summary>Per span, the app's own frames of each recorded exception; null for a span without one.</summary>
+    private static List<StackFrame>[]?[] OwnFrames(IReadOnlyList<SpanRecord> spans, SourceLookup source)
+    {
+        var paths = new Dictionary<string, string?>(StringComparer.Ordinal);
+        var frames = new List<StackFrame>[]?[spans.Count];
+        for (var i = 0; i < spans.Count; i++)
+            if (spans[i].Events.Any(e => e.Name == "exception"))
+                frames[i] = [.. spans[i].Events.Where(e => e.Name == "exception").Select(e => StackFrames.Own(e, PathOf, int.MaxValue))];
+        return frames;
+
+        string? PathOf(string file) => paths.TryGetValue(file, out var path) ? path : paths[file] = source.PathOf(file);
+    }
+
+    /// <summary>
+    /// The endpoints whose method a recorded stack trace names, so it did run. The exception may stand on a step inside the
+    /// endpoint or on one around it, up to the request the server received: another request may have come to the same method.
+    /// </summary>
+    private static HashSet<int> NamedByStack(IReadOnlyList<SpanRecord> spans, int[] parents, byte[] state, List<StackFrame>[]?[] frames,
+        SourceLookup source, Dictionary<CodeRef, SourceLocation> places)
+    {
+        var named = new HashSet<int>();
+        for (var i = 0; i < spans.Count; i++)
+        {
+            var routed = Routed(i);
+            if (frames[i] is null && !routed) continue;
+            for (var up = i; up >= 0 && state[up] != 3 && spans[up].Service == spans[i].Service; up = parents[up])
+            {
+                if (frames[i] is not null && Routed(up)) Check(up, frames[i]!);
+                if (routed && frames[up] is not null) Check(i, frames[up]!);
+                if (spans[up].Kind == "server") break;
+            }
+        }
+        return named;
+
+        bool Routed(int index) => KindOf(spans[index]) == "endpoint" && CodeOf(spans[index])?.Evidence == "routing";
+
+        void Check(int endpoint, List<StackFrame>[] exceptions)
+        {
+            if (named.Contains(endpoint) || exceptions.All(e => e.Count == 0)) return;
+            var method = Locate(CodeOf(spans[endpoint])!, source, places);
+            if (exceptions.Any(e => e.Any(f => StackFrames.IsIn(f, method)))) named.Add(endpoint);
+        }
+    }
+
+    private static IReadOnlyList<ExceptionView> ExceptionsOf(List<StackFrame>[]? exceptions, CodeRef? code, SourceLookup source, Dictionary<CodeRef, SourceLocation> places)
+    {
+        if (exceptions is null) return [];
+        var method = code is null || exceptions.All(e => e.Count == 0) ? null : Locate(code, source, places);
+        return [.. exceptions.Select(frames => new ExceptionView([.. frames.Take(StackFrames.MaxShown)
+            .Select(f => new FrameView(f.Function, f.Path, f.Line, f.Thrown, method is not null && StackFrames.IsIn(f, method)))]))];
     }
 
     public static TraceSummary Summarize(string traceId, IReadOnlyList<SpanRecord> spans)
@@ -169,6 +252,7 @@ public static class TraceAnalyzer
     {
         SpanRecord? interaction = null;
         SpanRecord? server = null;
+        SpanRecord? otherOrigin = null;
         var minStart = ulong.MaxValue;
         var maxEnd = 0UL;
         string? sampling = null;
@@ -182,6 +266,8 @@ public static class TraceAnalyzer
                 interaction = s;
             if (s.Kind == "server" && (server is null || s.StartUnixNano < server.StartUnixNano))
                 server = s;
+            if (s.Attributes.ContainsKey(OriginAttribute) && KindOf(s) == "browser-request" && (otherOrigin is null || s.StartUnixNano < otherOrigin.StartUnixNano))
+                otherOrigin = s;
             if (s.StartUnixNano < minStart) minStart = s.StartUnixNano;
             if (s.EndUnixNano > maxEnd) maxEnd = s.EndUnixNano;
             if (sampling is null && s.Resource.TryGetValue("click_to_handler.sampling", out var sampObj) && sampObj is string sampStr)
@@ -200,12 +286,19 @@ public static class TraceAnalyzer
             server?.Attributes.GetValueOrDefault("http.response.status_code") as long?,
             hasError,
             count,
-            sampling ?? "unknown");
+            sampling ?? "unknown",
+            server is null && otherOrigin?.Attributes[OriginAttribute] is string origin
+                ? new(origin, otherOrigin.Attributes.GetValueOrDefault("http.request.method") as string,
+                    otherOrigin.Attributes.GetValueOrDefault("url.path") as string, otherOrigin.Attributes.GetValueOrDefault("http.response.status_code") as long?)
+                : null);
     }
 
     /// <summary>True when the span status is error or its HTTP status is 5xx. An exception event alone is not a failure.</summary>
     public static bool IsFailed(SpanRecord span) =>
         span.Status == "error" || (span.Attributes.GetValueOrDefault("http.response.status_code") as long?) >= 500;
+
+    /// <summary>A browser's question whether a request to another origin is allowed. One that was refused explains a failed click, so it does not count.</summary>
+    internal static bool IsAcceptedPreflight(TraceSummary summary) => summary is { Method: "OPTIONS", StatusCode: < 400 };
 
     internal static string KindOf(SpanRecord span)
     {
@@ -220,7 +313,7 @@ public static class TraceAnalyzer
         return "internal";
     }
 
-    private static CodeRef? CodeOf(SpanRecord span)
+    internal static CodeRef? CodeOf(SpanRecord span)
     {
         var a = span.Attributes;
         if (!a.TryGetValue("click_to_handler.code.token", out var tokenObj) || tokenObj is not long token) return null;

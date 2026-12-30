@@ -1,0 +1,243 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using ClickToHandler.Collector.Tests.Support;
+using OpenTelemetry.Proto.Trace.V1;
+using SpanKind = OpenTelemetry.Proto.Trace.V1.Span.Types.SpanKind;
+
+namespace ClickToHandler.Collector.Tests;
+
+/// <summary>The app's own frames of a recorded exception: in the trace view, and as the only way to a file that no span names.</summary>
+public sealed class StackFrameTests : IDisposable
+{
+    private static readonly string Trace = TestOtlp.TraceId(1);
+    private static readonly string Endpoint = TestOtlp.SpanId(2);
+    private readonly string _root = Path.Combine(Path.GetTempPath(), "click-to-handler-frames-" + Guid.NewGuid().ToString("N"));
+    private readonly string _outside = Path.Combine(Path.GetTempPath(), "click-to-handler-outside-" + Guid.NewGuid().ToString("N"));
+    private readonly FixtureAssembly _fixture;
+
+    public StackFrameTests()
+    {
+        Directory.CreateDirectory(_outside);
+        _fixture = FixtureAssembly.Build(Path.Combine(_root, "app"), FixtureAssembly.FixtureText);
+    }
+
+    public void Dispose()
+    {
+        foreach (var folder in (string[])[_root, _outside])
+            try { Directory.Delete(folder, recursive: true); } catch (IOException) { }
+    }
+
+    private string Write(string folder, string name, string text = "one\ntwo\nthree\n")
+    {
+        var path = Path.Combine(folder, name);
+        File.WriteAllText(path, text);
+        // The recorded exception is from 2023 (TestOtlp.Epoch); the file must be older.
+        File.SetLastWriteTimeUtc(path, DateTime.UnixEpoch.AddDays(1));
+        return path;
+    }
+
+    private static string Frame(string method, string file, int line) => $"   at {method} in {file}:line {line}\n";
+
+    private async Task<CollectorHost> StartAsync(string stack, bool withHandler = false, bool onServer = false, string function = "Fixture.Orders.LoadAsync", int? token = null, params string[] extra)
+    {
+        var host = await CollectorHost.StartAsync([$"--source-root={_root}", .. extra]);
+        (string, object)[] code =
+        [
+            ("click_to_handler.code.function", function), ("click_to_handler.code.mvid", _fixture.Mvid.ToString()),
+            ("click_to_handler.code.token", token ?? _fixture.Token("Fixture.Orders", "LoadAsync")), ("click_to_handler.code.assembly_path", _fixture.DllPath),
+        ];
+        var server = TestOtlp.Span(Trace, TestOtlp.SpanId(1), null, "GET /x", SpanKind.Server, 0, 30, ("http.request.method", "GET"), ("http.route", "/x"), ("http.response.status_code", 500));
+        var endpoint = TestOtlp.Span(Trace, Endpoint, TestOtlp.SpanId(1), "endpoint HTTP: GET /x", SpanKind.Internal, 1, 29,
+            [("click_to_handler.component", "endpoint"), ("click_to_handler.code.evidence", "routing"), .. code]);
+        (onServer ? server : endpoint).Events.Add(new Span.Types.Event
+        {
+            Name = "exception",
+            TimeUnixNano = TestOtlp.Epoch,
+            Attributes = { TestOtlp.Kv("exception.type", "System.Exception"), TestOtlp.Kv("exception.message", "boom"), TestOtlp.Kv("exception.stacktrace", "System.Exception: boom\n" + stack) },
+        });
+        List<Span> own = [endpoint];
+        if (withHandler)
+            own.Add(TestOtlp.Span(Trace, TestOtlp.SpanId(3), Endpoint, "handler Orders.LoadAsync", SpanKind.Internal, 2, 28,
+                [("click_to_handler.component", "handler"), ("click_to_handler.code.evidence", "executed"), .. code]));
+        await TestOtlp.PostAsync(host.Client, TestOtlp.Request("api", "Microsoft.AspNetCore", [server]));
+        await TestOtlp.PostAsync(host.Client, TestOtlp.Request("api", "ClickToHandler.Components", own));
+        return host;
+    }
+
+    private static async Task<JsonElement> EndpointAsync(CollectorHost host) =>
+        (await host.Client.GetFromJsonAsync<JsonElement>($"api/traces/{Trace}")).GetProperty("roots")[0].GetProperty("children")[0];
+
+    private static Task<JsonElement> FrameAsync(CollectorHost host, int frame = 0, int exception = 0, string? span = null) =>
+        host.Client.GetFromJsonAsync<JsonElement>($"api/source/frame?trace={Trace}&span={span ?? Endpoint}&exception={exception}&frame={frame}");
+
+    private static async Task RefusedAsync(CollectorHost host, string reason, int frame = 0, int exception = 0, string? span = null)
+    {
+        var answer = await FrameAsync(host, frame, exception, span);
+        Assert.False(answer.GetProperty("location").GetProperty("found").GetBoolean());
+        Assert.Contains(reason, answer.GetProperty("location").GetProperty("reason").GetString());
+        Assert.Equal(JsonValueKind.Null, answer.GetProperty("text").ValueKind);
+
+        // The editor gets nothing either.
+        var token = (await host.Client.GetFromJsonAsync<JsonElement>("api/session")).GetProperty("token").GetString();
+        using var open = new HttpRequestMessage(HttpMethod.Post, "api/open/frame") { Content = JsonContent.Create(new { trace = Trace, span = span ?? Endpoint, exception, frame }) };
+        open.Headers.Add("X-Click-To-Handler-Token", token);
+        using var response = await host.Client.SendAsync(open);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_trace_view_lists_the_own_frames_and_their_files_can_be_read()
+    {
+        var stock = Write(Path.Combine(_root, "app"), "Stock.cs");
+        await using var host = await StartAsync(
+            Frame("Fixture.Stock.Reserve(String sku)", stock, 2) + "   at System.Runtime.Thing.Invoke()\n" + Frame("Vendor.Lib.Wrap()", "/_/vendor/Lib.cs", 7)
+            + Frame("Fixture.Orders.LoadAsync(Int32 id)", _fixture.SourcePath, 15));
+
+        var frames = (await EndpointAsync(host)).GetProperty("exceptions")[0].GetProperty("frames");
+        Assert.Equal(["Stock.Reserve app/Stock.cs:2 True False", "Orders.LoadAsync app/Fixture.cs:15 False True"], frames.EnumerateArray().Select(f =>
+            $"{f.GetProperty("function")} {f.GetProperty("path")}:{f.GetProperty("line")} {f.GetProperty("thrown")} {f.GetProperty("inMethod")}"));
+
+        var first = await FrameAsync(host);
+        Assert.Equal("one\ntwo\nthree\n", first.GetProperty("text").GetString());
+        Assert.Equal(2, first.GetProperty("location").GetProperty("navigationLine").GetInt32());
+        Assert.Equal("app/Stock.cs", first.GetProperty("location").GetProperty("relativePath").GetString());
+        // Written after the exception, but exactly what the assembly was built from.
+        Assert.True((await FrameAsync(host, 1)).GetProperty("location").GetProperty("found").GetBoolean());
+        await RefusedAsync(host, "not recorded", frame: 2);
+        await RefusedAsync(host, "not recorded", frame: -1);
+        await RefusedAsync(host, "not recorded", exception: 1);
+        await RefusedAsync(host, "not recorded", span: TestOtlp.SpanId(9));
+    }
+
+    [Fact]
+    public async Task A_recorded_path_outside_the_roots_is_no_frame()
+    {
+        await using var host = await StartAsync(Frame("A.B()", Write(_outside, "Secret.cs"), 1) + Frame("A.C()", "relative/Path.cs", 1)
+            + Frame("A.D()", Path.Combine(_root, "..", Path.GetFileName(_outside), "Secret.cs"), 1));
+
+        Assert.Empty((await EndpointAsync(host)).GetProperty("exceptions")[0].GetProperty("frames").EnumerateArray());
+        await RefusedAsync(host, "outside the configured source roots");
+    }
+
+    [Fact]
+    public async Task A_link_that_leads_out_of_the_roots_is_refused_also_when_it_appears_later()
+    {
+        if (OperatingSystem.IsWindows()) return; // Creating links needs extra rights there.
+        var secret = Write(_outside, "Secret.cs");
+        var late = Write(Path.Combine(_root, "app"), "Late.cs");
+        File.CreateSymbolicLink(Path.Combine(_root, "app", "Link.cs"), secret);
+        Directory.CreateSymbolicLink(Path.Combine(_root, "linked"), _outside);
+        await using var host = await StartAsync(Frame("A.B()", Path.Combine(_root, "app", "Link.cs"), 1)
+            + Frame("A.C()", Path.Combine(_root, "linked", "Secret.cs"), 1) + Frame("A.D()", late, 1));
+
+        Assert.Equal("app/Late.cs", Assert.Single((await EndpointAsync(host)).GetProperty("exceptions")[0].GetProperty("frames").EnumerateArray()).GetProperty("path").GetString());
+        File.Delete(late);
+        File.CreateSymbolicLink(late, secret);
+        await RefusedAsync(host, "outside the configured source roots");
+    }
+
+    [Fact]
+    public async Task Only_source_files_are_read_also_through_a_link()
+    {
+        var env = Write(Path.Combine(_root, "app"), ".env", "PASSWORD=1");
+        var stack = Frame("A.B()", env, 1);
+        if (!OperatingSystem.IsWindows())
+        {
+            File.CreateSymbolicLink(Path.Combine(_root, "app", "Env.cs"), env);
+            stack += Frame("A.C()", Path.Combine(_root, "app", "Env.cs"), 1);
+        }
+        await using var host = await StartAsync(stack);
+
+        await RefusedAsync(host, "not a source file");
+        if (!OperatingSystem.IsWindows()) await RefusedAsync(host, "not a source file", frame: 1);
+    }
+
+    [Theory]
+    [InlineData("Page.razor")]
+    [InlineData("Page.cshtml")]
+    [InlineData("Page.vb")]
+    [InlineData("Page.fs")]
+    public async Task Other_dotnet_sources_can_be_read(string name)
+    {
+        await using var host = await StartAsync(Frame("A.B()", Write(Path.Combine(_root, "app"), name), 3));
+
+        Assert.True((await FrameAsync(host)).GetProperty("location").GetProperty("found").GetBoolean());
+    }
+
+    [Fact]
+    public async Task A_file_that_is_gone_or_changed_gives_the_reason()
+    {
+        var gone = Write(Path.Combine(_root, "app"), "Gone.cs");
+        var edited = Write(Path.Combine(_root, "app"), "Edited.cs");
+        await using var host = await StartAsync(Frame("A.B()", gone, 1) + Frame("A.C()", edited, 1) + Frame("Fixture.Orders.LoadAsync(Int32 id)", _fixture.SourcePath, 15));
+        File.Delete(gone);
+        File.AppendAllText(edited, "four");
+        File.AppendAllText(_fixture.SourcePath, "// more");
+        File.SetLastWriteTimeUtc(_fixture.SourcePath, DateTime.UnixEpoch.AddDays(1));
+
+        await RefusedAsync(host, "no longer exists: app/Gone.cs");
+        await RefusedAsync(host, "changed after the build", frame: 1);
+        await RefusedAsync(host, "changed after the build", frame: 2);
+    }
+
+    [Fact]
+    public async Task The_editor_opens_the_line_of_the_frame()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var args = Path.Combine(_root, "args.txt");
+        var editor = Path.Combine(_root, "editor.sh");
+        File.WriteAllText(editor, $"#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '{args}'\n");
+        File.SetUnixFileMode(editor, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var stock = Write(Path.Combine(_root, "app"), "Stock.cs");
+        await using var host = await StartAsync(Frame("A.B()", stock, 2), extra: $"--editor-command={editor}");
+        var body = JsonContent.Create(new { trace = Trace, span = Endpoint, exception = 0, frame = 0 });
+
+        using var without = await host.Client.PostAsync("api/open/frame", body);
+        Assert.Equal(HttpStatusCode.Unauthorized, without.StatusCode);
+        host.Client.DefaultRequestHeaders.Add("X-Click-To-Handler-Token", (await host.Client.GetFromJsonAsync<JsonElement>("api/session")).GetProperty("token").GetString());
+        using var response = await host.Client.PostAsync("api/open/frame", JsonContent.Create(new { trace = Trace, span = Endpoint, exception = 0, frame = 0 }));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(["-r", "-g", $"{stock}:2"], File.ReadAllLines(args));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_stack_trace_that_names_the_routed_method_shows_that_it_ran(bool onServer)
+    {
+        await using var host = await StartAsync(Frame("Fixture.Orders.LoadAsync(Int32 id)", _fixture.SourcePath, 15), onServer: onServer);
+
+        var endpoint = await EndpointAsync(host);
+        Assert.Equal("stack", endpoint.GetProperty("code").GetProperty("evidence").GetString());
+        Assert.DoesNotContain(endpoint.GetProperty("gaps").EnumerateArray(), g => g.GetProperty("kind").GetString() == "handler-not-recorded");
+        var explanation = (await host.Client.GetFromJsonAsync<JsonElement>($"api/traces/{Trace}")).GetProperty("explanation").EnumerateArray().Select(l => l.GetProperty("text").GetString()).ToList();
+        Assert.Contains("Fixture.Orders.LoadAsync ran: the stack trace names it.", explanation);
+        Assert.DoesNotContain(explanation, l => l!.Contains("whether it ran"));
+        var text = await host.Client.GetStringAsync($"api/agent/traces/{Trace}");
+        Assert.Contains("Fixture.cs:13, ran: the stack trace names it", text);
+        Assert.DoesNotContain("whether it ran", text);
+        Assert.DoesNotContain("no step of its own", text);
+    }
+
+    [Fact]
+    public async Task Another_method_on_the_same_lines_does_not_show_that_the_routed_method_ran()
+    {
+        await using var host = await StartAsync(Frame("Fixture.Orders.<>c.<LoadAsync2>b__0()", _fixture.SourcePath, 15));
+
+        Assert.Equal("routing", (await EndpointAsync(host)).GetProperty("code").GetProperty("evidence").GetString());
+    }
+
+    [Fact]
+    public async Task An_inline_endpoint_is_named_by_its_place()
+    {
+        await using var host = await StartAsync("", withHandler: true, function: "Program (lambda)", token: _fixture.LambdaToken("MakeLambda"));
+
+        var line = File.ReadAllLines(_fixture.SourcePath).Index().First(l => l.Item.Contains("x => x * 3")).Index + 1;
+        Assert.Equal($"Fixture.cs:{line}", (await EndpointAsync(host)).GetProperty("code").GetProperty("place").GetString());
+        var text = await host.Client.GetStringAsync($"api/agent/traces/{Trace}");
+        Assert.Contains($"handler Fixture.cs:{line}", text);
+        Assert.DoesNotContain("(lambda)", text);
+    }
+}

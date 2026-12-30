@@ -1,0 +1,49 @@
+[
+  {
+    "traceId": "000000000000000000000000000000b3",
+    "startUnixNano": "1700000000010000000",
+    "durationMs": 28,
+    "interaction": null,
+    "correlation": null,
+    "method": "POST",
+    "route": "/api/orders",
+    "statusCode": 201,
+    "hasError": false,
+    "spanCount": 1,
+    "sampling": "click-to-handler",
+    "otherOrigin": null
+  },
+  {
+    "traceId": "000000000000000000000000000000b2",
+    "startUnixNano": "1700000000005000000",
+    "durationMs": 1,
+    "interaction": null,
+    "correlation": null,
+    "method": "OPTIONS",
+    "route": null,
+    "statusCode": 204,
+    "hasError": false,
+    "spanCount": 1,
+    "sampling": "click-to-handler",
+    "otherOrigin": null
+  },
+  {
+    "traceId": "000000000000000000000000000000b1",
+    "startUnixNano": "1700000000000000000",
+    "durationMs": 40,
+    "interaction": "Create order",
+    "correlation": "heuristic",
+    "method": null,
+    "route": null,
+    "statusCode": null,
+    "hasError": false,
+    "spanCount": 2,
+    "sampling": "unknown",
+    "otherOrigin": {
+      "origin": "https://localhost:7042",
+      "method": "POST",
+      "path": "/api/orders",
+      "statusCode": 201
+    }
+  }
+]

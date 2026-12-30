@@ -57,6 +57,7 @@ public static class CollectorApp
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(new Store.TraceStore(options.Limits));
         builder.Services.AddSingleton(new Source.PdbSourceMap(options.SourceRoots));
+        builder.Services.AddSingleton<Source.SourceLookup>();
         builder.Services.AddSingleton(Editor.EditorLauncher.From(options, builder.Configuration.GetValue("ClickToHandler:Editor:TimeoutSeconds", 10)));
         builder.Services.AddSingleton(new Editor.SessionToken(Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32))));
         builder.Services.AddSignalR();

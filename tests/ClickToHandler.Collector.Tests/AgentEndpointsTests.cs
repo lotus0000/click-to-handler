@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using ClickToHandler.Collector.Tests.Support;
+using SpanKind = OpenTelemetry.Proto.Trace.V1.Span.Types.SpanKind;
 
 namespace ClickToHandler.Collector.Tests;
 
@@ -57,6 +58,24 @@ public class AgentEndpointsTests
         using var unknown = await host.Client.GetAsync("api/agent/traces/abc");
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Contains("There is no trace \"abc\"", await unknown.Content.ReadAsStringAsync());
+    }
+
+    [Theory]
+    [InlineData(204, false)]
+    [InlineData(403, true)]
+    public async Task An_accepted_preflight_is_never_the_latest(int status, bool latest)
+    {
+        await using var host = await CollectorHost.StartAsync();
+        var preflight = new AgentTrace(2, 2000);
+        preflight.Add("shop", "Microsoft.AspNetCore", null, "OPTIONS", SpanKind.Server, 0, 1,
+            ("http.request.method", "OPTIONS"), ("url.path", "/api/products"), ("http.response.status_code", status));
+        await SendAsync(host, preflight);
+        Assert.Equal(!latest, (await host.Client.GetStringAsync("api/agent/traces/latest")).Contains("Nothing has been recorded yet"));
+
+        await SendAsync(host, PageLoad(1, 1000));
+
+        Assert.Contains(latest ? "OPTIONS /api/products → 403" : "POST /api/products → 200", await host.Client.GetStringAsync("api/agent/traces/latest"));
+        Assert.Contains($"OPTIONS /api/products → {status}", await host.Client.GetStringAsync("api/agent/traces"));
     }
 
     [Fact]
