@@ -38,7 +38,7 @@ public sealed class ViewerContractTests : IDisposable
         var mvid = fixture.Mvid.ToString();
         var token = fixture.Token("Fixture.Orders", "LoadAsync");
         // A command that exists everywhere, so "editor.available" is the same on every machine.
-        await using var host = await CollectorHost.StartAsync($"--source-root={_root}", $"--editor-command={Environment.ProcessPath}");
+        await using var host = await CollectorHost.StartAsync($"--source-root={_root}", "--editor=code-server", $"--editor-command={Environment.ProcessPath}");
         foreach (var request in Scenarios.All(fixture.DllPath, mvid, token))
             Assert.Equal(HttpStatusCode.OK, (await TestOtlp.PostAsync(host.Client, request)).StatusCode);
 

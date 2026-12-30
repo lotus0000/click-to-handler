@@ -9,7 +9,10 @@ import { cn } from '@/lib/utils'
 const MonacoView = lazy(() => import('./MonacoView'))
 
 export function editorName(kind?: string): string {
-  return kind === 'vscode' ? 'VS Code' : kind === 'rider' ? 'Rider' : (kind ?? 'editor')
+  if (kind === 'vscode') return 'VS Code'
+  if (kind === 'rider') return 'Rider'
+  if (!kind || kind === 'auto' || kind === 'none') return 'editor'
+  return kind
 }
 
 export function describeSource(code: CodeRef, location: SourceLocation): string {
@@ -54,6 +57,13 @@ export function SourcePanel({ code, info, dark }: { code: CodeRef; info: Collect
   const target = `${location.file}:${location.navigationLine}`
   const editor = editorName(info?.editor.kind)
   const available = info?.editor.available ?? false
+  const namedEditor = Boolean(info?.editor.kind && info.editor.kind !== 'auto' && info.editor.kind !== 'none')
+  const missingTitle = namedEditor
+    ? `${editor} was not found; copy the path instead.`
+    : 'No supported editor was found; copy the path instead.'
+  const missingNote = namedEditor
+    ? `${editor} was not found on this machine; use “Copy path:line”.`
+    : 'No supported editor was found on this machine; use “Copy path:line”.'
 
   const open = async () => {
     setNotice(null)
@@ -95,7 +105,7 @@ export function SourcePanel({ code, info, dark }: { code: CodeRef; info: Collect
         </Suspense>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={open} disabled={!available} title={available ? undefined : `${editor} was not found; copy the path instead.`}>
+        <Button size="sm" onClick={open} disabled={!available} title={available ? undefined : missingTitle}>
           <ExternalLink />
           Open in {editor}
         </Button>
@@ -104,7 +114,7 @@ export function SourcePanel({ code, info, dark }: { code: CodeRef; info: Collect
           Copy path:line
         </Button>
       </div>
-      {info && !available && <p className="text-xs text-muted-foreground">{editor} was not found on this machine; use “Copy path:line”.</p>}
+      {info && !available && <p className="text-xs text-muted-foreground">{missingNote}</p>}
       {notice && (
         <p role="status" className={cn('text-xs', notice.tone === 'error' ? 'text-error' : 'text-success')}>
           {notice.text}

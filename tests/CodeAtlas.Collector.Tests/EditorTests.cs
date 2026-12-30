@@ -203,4 +203,56 @@ public sealed class EditorTests : IDisposable
 
         Assert.Equal(Path.Combine(bin, expected), found);
     }
+
+    [Theory]
+    [InlineData(new[] { "code-server", "code", "rider" }, "code-server", "code-server")]
+    [InlineData(new[] { "code", "rider" }, "vscode", "code")]
+    [InlineData(new[] { "rider" }, "rider", "rider")]
+    public void Auto_editor_picks_the_first_installed_editor_in_order(string[] installed, string expectedKind, string expectedCommand)
+    {
+        var bin = Path.Combine(_root, "auto-" + expectedKind);
+        Directory.CreateDirectory(bin);
+        foreach (var name in installed) File.WriteAllText(Path.Combine(bin, name), "");
+        var options = CollectorOptions.From(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), _root);
+
+        var launcher = CodeAtlas.Collector.Editor.EditorLauncher.From(options, bin, pathExt: null, windows: false);
+
+        Assert.Equal("auto", options.EditorKind);
+        Assert.True(launcher.Available);
+        Assert.Equal(expectedKind, launcher.Kind);
+        Assert.Equal(Path.Combine(bin, expectedCommand), launcher.Executable);
+    }
+
+    [Fact]
+    public void Auto_editor_reports_unavailable_when_no_supported_editor_is_on_path()
+    {
+        var emptyBin = Path.Combine(_root, "empty-bin");
+        Directory.CreateDirectory(emptyBin);
+        var options = CollectorOptions.From(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build(), _root);
+
+        var launcher = CodeAtlas.Collector.Editor.EditorLauncher.From(options, emptyBin, pathExt: null, windows: false);
+
+        Assert.False(launcher.Available);
+        Assert.Equal("auto", launcher.Kind);
+        Assert.Null(launcher.Executable);
+    }
+
+    [Fact]
+    public void Explicit_editor_overrides_auto_detection()
+    {
+        var bin = Path.Combine(_root, "explicit-bin");
+        Directory.CreateDirectory(bin);
+        File.WriteAllText(Path.Combine(bin, "code-server"), "");
+        File.WriteAllText(Path.Combine(bin, "rider"), "");
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["CodeAtlas:Editor:Kind"] = "rider" })
+            .Build();
+        var options = CollectorOptions.From(config, _root);
+
+        var launcher = CodeAtlas.Collector.Editor.EditorLauncher.From(options, bin, pathExt: null, windows: false);
+
+        Assert.True(launcher.Available);
+        Assert.Equal("rider", launcher.Kind);
+        Assert.Equal(Path.Combine(bin, "rider"), launcher.Executable);
+    }
 }

@@ -48,7 +48,7 @@ public sealed record CollectorOptions(
             List(configuration["CodeAtlas:AllowedOrigins"] ?? "http://localhost:5173,http://127.0.0.1:5173"),
             hosts,
             publicUrl,
-            configuration["CodeAtlas:Editor:Kind"] ?? "code-server",
+            configuration["CodeAtlas:Editor:Kind"] ?? "auto",
             configuration["CodeAtlas:Editor:Command"],
             new StoreLimits(
                 configuration.GetValue("CodeAtlas:MaxTraces", 500),

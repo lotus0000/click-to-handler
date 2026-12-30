@@ -76,6 +76,20 @@ describe('source panel', () => {
     expect(screen.getByRole('status')).toHaveTextContent(`Copied ${location.file}:${location.navigationLine}`)
   })
 
+  it('auto mode shows the detected editor name on the Open button', async () => {
+    stubApi({ 'api/source?': sourceFound })
+    const { rerender } = render(<SourcePanel code={handler} info={{ ...info, editor: { kind: 'vscode', available: true } }} dark={false} />)
+
+    expect(await screen.findByRole('button', { name: 'Open in VS Code' })).toBeEnabled()
+
+    rerender(<SourcePanel code={handler} info={{ ...info, editor: { kind: 'rider', available: true } }} dark={false} />)
+    expect(screen.getByRole('button', { name: 'Open in Rider' })).toBeEnabled()
+
+    rerender(<SourcePanel code={handler} info={{ ...info, editor: { kind: 'auto', available: false } }} dark={false} />)
+    expect(screen.getByRole('button', { name: 'Open in editor' })).toBeDisabled()
+    expect(screen.getByText(/No supported editor was found on this machine/)).toBeInTheDocument()
+  })
+
   it('a refused mapping shows the reason and no editor', async () => {
     stubApi({ 'api/source?': sourceRefused })
     render(<SourcePanel code={handler} info={info} dark={false} />)

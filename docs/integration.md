@@ -197,12 +197,13 @@ dotnet run --project src/CodeAtlas.Collector -- --source-root /path/to/your/app
 | `--source-root` | current folder | Folders whose source may be shown and opened (comma-separated). |
 | `--public-url` | — | The address your browser uses when the collector sits behind a path proxy, e.g. `https://code.example.com/absproxy/4318/`. |
 | `--allowed-origin` | `http://localhost:5173,http://127.0.0.1:5173` | Origins whose browser spans may be sent directly (not needed with the dev-server proxy above). |
-| `--editor` | `code-server` | `code-server`, `vscode`, `rider` or `none`. |
+| `--editor` | `auto` | `auto` (first of `code-server`, `code`, `rider` found on `PATH`), `code-server`, `vscode`, `rider` or `none`. |
 | `--editor-command` | found on `PATH` | Full path to the editor's command-line launcher. |
 
 - **Per-user .NET install** (`~/.dotnet`): the `codeatlas` tool needs `DOTNET_ROOT=$HOME/.dotnet` to find the runtime.
 - **Windows:** prefer the editors' `.exe` launchers with `--editor-command` (e.g. `Code.exe`, `rider64.exe`); `.cmd`
   launchers run through `cmd.exe`, which interprets `&` and `%` in file names. Source-root matching is case-sensitive in
   this version (see `docs/limitations.md`).
-- **"Open in code-server"** starts `code-server -r -g file:line` on the collector's machine; start the collector from a
+- **"Open in …"** launches the detected (or `--editor`-selected) editor on the collector's machine (`code-server` / `code`
+  with `-r -g file:line`, or `rider` with `--line line file`). When using `code-server`, start the collector from a
   code-server terminal so it reaches your code-server window.
