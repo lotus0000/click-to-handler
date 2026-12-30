@@ -2,10 +2,31 @@
   "name": "click-to-handler",
   "version": "0.2.0",
   "license": "MIT",
-  "description": "click-to-handler browser integration (development only).",
+  "description": "click-to-handler browser integration and Vite dev-server plugin (development only).",
+  "homepage": "https://github.com/lotus0000/click-to-handler#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lotus0000/click-to-handler.git",
+    "directory": "src/web"
+  },
+  "bugs": {
+    "url": "https://github.com/lotus0000/click-to-handler/issues"
+  },
+  "keywords": [
+    "click-to-handler",
+    "react",
+    "vite",
+    "aspnetcore",
+    "opentelemetry",
+    "tracing",
+    "devtools"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "sideEffects": false,
-  "files": ["dist"],
+  "files": ["dist", "README.md", "LICENSE"],
   "exports": {
     ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" },
     "./runtime": { "types": "./dist/runtime.d.ts", "import": "./dist/runtime.js" },

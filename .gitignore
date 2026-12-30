@@ -7,6 +7,7 @@ node_modules/
 .superpowers/
 src/web/dist/
 src/ClickToHandler.Collector/wwwroot/
+src/ClickToHandler.Collector/THIRD-PARTY-NOTICES.txt
 samples/MinimalApiSample.Web/dist/
 tests/e2e/test-results/
 tests/e2e/playwright-report/

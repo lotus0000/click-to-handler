@@ -2,7 +2,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>ClickToHandler.AspNetCore</PackageId>
-    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>aspnetcore;opentelemetry;tracing;debugging;devtools;minimal-api;react</PackageTags>
     <Description>Development-only click-to-handler integration for ASP.NET Core. Reference it in Debug builds only.</Description>
   </PropertyGroup>
   <ItemGroup>

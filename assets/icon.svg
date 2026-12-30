@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="#0f172a" stroke="#1e293b" stroke-width="4"/>
+  <!-- Click cursor (top-left) -->
+  <path d="M22 20 L22 62 L34 51 L43 67 L52 62 L43 46 L59 44 Z" fill="#f8fafc"/>
+  <!-- Trace connector (center) -->
+  <path d="M55 68 L65 78" stroke="#38bdf8" stroke-width="7" stroke-linecap="round"/>
+  <!-- Handler braces (bottom-right) -->
+  <path d="M84 56 C77 56 77 62 77 68 L77 74 C77 78 73 80 69 80 C73 80 77 82 77 86 L77 92 C77 98 77 104 84 104"
+        fill="none" stroke="#34d399" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M97 56 C104 56 104 62 104 68 L104 74 C104 78 108 80 112 80 C108 80 104 82 104 86 L104 92 C104 98 104 104 97 104"
+        fill="none" stroke="#34d399" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
