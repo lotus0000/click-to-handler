@@ -128,13 +128,13 @@ function ExceptionBlock({ event }: { event: SpanEvent }) {
   const a = event.attributes
   const stack = a['exception.stacktrace']
   return (
-    <section aria-label="Exception" className="space-y-1.5 rounded-md border border-error/40 bg-error-soft p-3">
-      <p className="font-mono text-xs font-medium text-error">{String(a['exception.type'] ?? 'Exception')}</p>
-      {a['exception.message'] != null && <p className="text-sm">{String(a['exception.message'])}</p>}
+    <section aria-label="Exception" className="space-y-1 rounded-md border border-error/40 bg-error-soft p-2.5">
+      <p className="font-mono text-xs font-medium leading-tight text-error">{String(a['exception.type'] ?? 'Exception')}</p>
+      {a['exception.message'] != null && <p className="text-sm leading-snug">{String(a['exception.message'])}</p>}
       {stack != null && (
         <>
-          <pre className="max-h-48 overflow-auto whitespace-pre-wrap font-mono text-[11px] text-muted-foreground">{String(stack)}</pre>
-          <p className="text-xs text-muted-foreground">Methods without a span of their own appear only as frames in this recorded stack trace.</p>
+          <pre className="max-h-[4.5rem] overflow-auto whitespace-pre-wrap font-mono text-[11px] leading-[14px] text-muted-foreground">{String(stack)}</pre>
+          <p className="text-[11px] leading-snug text-muted-foreground">Methods without a span of their own appear only as frames in this recorded stack trace.</p>
         </>
       )}
     </section>
