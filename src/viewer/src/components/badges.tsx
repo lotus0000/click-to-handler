@@ -25,7 +25,7 @@ export function RoutingChip({ fn }: { fn: string }) {
     <Badge
       variant="outline"
       title="Routing metadata: the route points here; whether it ran is not recorded"
-      className="min-w-0 shrink border-routing/40 bg-routing-soft font-mono text-routing"
+      className="h-4.5 max-w-full border-routing/40 bg-routing-soft px-1.5 font-mono text-[11px] text-routing"
     >
       <span className="truncate">route → {shortFunction(fn)}</span>
     </Badge>

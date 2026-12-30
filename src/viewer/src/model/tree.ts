@@ -163,7 +163,7 @@ export function spansWithRecordedMethodBelow(roots: NodeView[]): Set<string> {
  * Name shown in a tree row: drops a leading prefix that only repeats the kind tag already in front of it.
  * The tooltip and inspector keep the recorded span name unchanged.
  */
-export function treeSpanName(kind: string, name: string): string {
+export function treeSpanName(kind: string, name: string, hasRouteChip = false): string {
   let stripped = name
   if (kind === 'interaction' && name.startsWith('interaction: ')) {
     stripped = name.slice('interaction: '.length)
@@ -174,6 +174,10 @@ export function treeSpanName(kind: string, name: string): string {
     stripped = name.slice('handler '.length)
   } else if (kind === 'action' && name.startsWith('action ')) {
     stripped = name.slice('action '.length)
+  }
+  if (kind === 'endpoint' && hasRouteChip) {
+    const arrow = stripped.indexOf(' => ')
+    if (arrow > 0) stripped = stripped.slice(0, arrow)
   }
   return stripped.length > 0 ? stripped : name
 }

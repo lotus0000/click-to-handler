@@ -238,6 +238,39 @@ describe('execution tree', () => {
     expect(within(internalRow).getByTitle('handler stays when kind differs').textContent).toBe('handler stays when kind differs')
   })
 
+  it('drops trailing => target from endpoint names only when the route chip is shown', () => {
+    const endpoint = heuristic.roots[0].children[0].children[0].children[0]
+    const withArrow = (fn: string): TraceView => ({
+      ...heuristic,
+      roots: [{
+        ...heuristic.roots[0],
+        children: [{
+          ...heuristic.roots[0].children[0],
+          children: [{
+            ...heuristic.roots[0].children[0].children[0],
+            children: [{
+              ...endpoint,
+              span: { ...endpoint.span, name: 'endpoint HTTP: POST /api/orders => CreateOrder' },
+              code: { ...endpoint.code!, function: fn },
+            }],
+          }],
+        }],
+      }],
+    })
+
+    const { unmount } = render(<ExecutionTree view={withArrow('MinimalApiSample.Orders.OrderEndpoints.CreateOrder')} selected={null} onSelect={() => {}} slowMs={200} />)
+    const row = items().find(i => within(i).queryByText('endpoint'))!
+    const nameEl = within(row).getByTitle('endpoint HTTP: POST /api/orders => CreateOrder')
+    expect(nameEl.textContent).toBe('POST /api/orders')
+    expect(within(row).getByText('route → OrderEndpoints.CreateOrder')).toBeInTheDocument()
+    unmount()
+
+    render(<ExecutionTree view={withArrow('Program (lambda)')} selected={null} onSelect={() => {}} slowMs={200} />)
+    const lambdaRow = items().find(i => within(i).queryByText('endpoint'))!
+    expect(within(lambdaRow).getByTitle('endpoint HTTP: POST /api/orders => CreateOrder').textContent).toBe('POST /api/orders')
+    expect(within(lambdaRow).getByText('route → Program (lambda)')).toBeInTheDocument()
+  })
+
   it('shows only the marks present in the trace in the legend, and omits the legend when none occur', () => {
     // failure has no route chip (handler ran below endpoint), no heuristic links, and only normal uncovered-time gaps.
     const { unmount: unmountFailure } = render(<ExecutionTree view={failure} selected={null} onSelect={() => {}} slowMs={200} />)

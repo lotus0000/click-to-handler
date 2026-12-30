@@ -145,7 +145,7 @@ const TreeRow = memo(function TreeRow({ row, total, totalMs, selected, collapsed
       className={cn(columns, 'cth-tree-row cursor-pointer items-start px-3 py-1 text-[13px] outline-none hover:bg-accent/60 focus-visible:bg-accent', selected && 'bg-accent')}
     >
       <div className="min-w-0 overflow-hidden" style={{ paddingLeft: Math.min(row.depth, MAX_INDENT_LEVELS) * INDENT_PX }}>
-        <div className={cn('flex min-w-0 items-center gap-1.5', heuristic && 'border-l border-dashed border-heuristic pl-1.5')}>
+        <div className={cn('flex min-w-0 items-start gap-1.5', heuristic && 'border-l border-dashed border-heuristic pl-1.5')}>
           {row.hasChildren ? (
             <button
               type="button"
@@ -154,25 +154,27 @@ const TreeRow = memo(function TreeRow({ row, total, totalMs, selected, collapsed
                 event.stopPropagation()
                 onToggle(spanId)
               }}
-              className="text-muted-foreground hover:text-foreground"
+              className="mt-[3px] shrink-0 text-muted-foreground hover:text-foreground"
             >
               <ChevronRight className={cn('size-3.5 transition-transform', !collapsed && 'rotate-90')} />
             </button>
           ) : (
             <span className="w-3.5 shrink-0" />
           )}
-          {row.depth > MAX_INDENT_LEVELS && <span className="shrink-0 font-mono text-[11px] text-muted-foreground">depth {row.depth + 1}</span>}
-          <KindTag kind={node.kind} />
-          <span className={cn('min-w-20 truncate', row.error && 'text-error')} title={node.span.name}>
-            {treeSpanName(node.kind, node.span.name)}
-          </span>
-          {showRoute && node.code && <RoutingChip fn={node.code.function} />}
-          {heuristic && <CorrelationBadge kind="heuristic" />}
-          {row.error && (
-            <Badge variant="outline" className="border-error/40 text-error">
-              error
-            </Badge>
-          )}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            {row.depth > MAX_INDENT_LEVELS && <span className="shrink-0 font-mono text-[11px] text-muted-foreground">depth {row.depth + 1}</span>}
+            <KindTag kind={node.kind} />
+            <span className={cn('min-w-0 max-w-full truncate', row.error && 'text-error')} title={node.span.name}>
+              {treeSpanName(node.kind, node.span.name, showRoute)}
+            </span>
+            {showRoute && node.code && <RoutingChip fn={node.code.function} />}
+            {heuristic && <CorrelationBadge kind="heuristic" />}
+            {row.error && (
+              <Badge variant="outline" className="border-error/40 text-error">
+                error
+              </Badge>
+            )}
+          </div>
         </div>
         {visibleGaps.length > 0 && (
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-5">
