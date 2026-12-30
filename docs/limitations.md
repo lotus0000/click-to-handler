@@ -8,8 +8,9 @@ What click-to-handler leaves out by design, and the known small problems you mig
 - **Minimal APIs need one call for a handler-only span.** Add `.WithClickToHandlerSpan()` to an endpoint or group if you want a span inside binding and filters; otherwise the endpoint span still links to your handler's source as routing metadata.
 - **PostgreSQL (`Npgsql`) only.** Other database providers (SQL Server, SQLite, MySQL) are not recorded; check their own logging or profiler instead.
 - **.NET 10 and newer only.** Apps targeting .NET 9 and earlier cannot reference `ClickToHandler.AspNetCore`; upgrade the target framework to `net10.0` or newer.
-- **Existing OpenTelemetry `TracerProvider` stays untouched.** click-to-handler follows your app's sampler and leaves endpoint, action, and handler spans off; enable `AlwaysOnSampler` in Development to see every request, or set `WrapperSpansBesideAppTracing = true` if you accept broken parent links in your own tracing tool.
-- **Other tracing tools are not auto-detected.** Tools that do not register an OpenTelemetry `TracerProvider` in DI (such as classic Application Insights or a raw `ActivityListener`) are not detected, so wrapper spans stay on; set `ClickToHandler:Enabled` to `false` when you need them isolated.
+- **In an app with its own OpenTelemetry tracing, only the requests that its sampler records are shown.** Outgoing HTTP calls are shown only if the app traces them, and the opening of a database connection only if it traces Npgsql; enable `AlwaysOnSampler` in Development to see every request.
+- **Two rare side effects on your own tracing, only if it does not trace Npgsql.** A log line that Npgsql writes during a query, and an activity that your code starts inside an Npgsql callback during a query, carry the id of a step your own tool does not know; add Npgsql to your tracing and neither happens. What your app traces is read once, at start-up.
+- **Other tracing tools are not noticed.** For tools that register no OpenTelemetry `TracerProvider` in DI (such as classic Application Insights or a raw `ActivityListener`), click-to-handler records every request, so they may see activities that would not have been created otherwise; set `ClickToHandler:Enabled` to `false` when you need them isolated.
 - **Exception messages, stack traces, and custom app tags are recorded locally.** SQL text, parameters, connection strings, URL query strings, headers, bodies, client addresses, and `enduser.*` tags are never sent, but exceptions and custom tags you add yourself are; keep click-to-handler in Debug and Development only.
 - **Developer exception page catches unhandled exceptions in Development.** The server span gets status 500 without an unhandled flag; open the endpoint, action, or handler span to read the recorded exception.
 - **Timing links can attach unrelated requests.** Without `trackInteraction`, any `fetch` or `XMLHttpRequest` (including plain Axios) started within 1 second of a click is joined to that click and marked "heuristic"; use `trackInteraction` where you need certainty.
@@ -21,7 +22,7 @@ What click-to-handler leaves out by design, and the known small problems you mig
 
 ### Setting up
 
-- **`OpenTelemetry >= 1.19.1` is required in Debug.** Apps that pin an older OpenTelemetry version hit build error `NU1605` in Debug (or get upgraded in Debug only); bump OpenTelemetry to 1.19.1 or newer, or unpin it in Debug.
+- **`OpenTelemetry >= 1.15.3` is required in Debug.** It is the oldest version without a known vulnerability. Apps on an older version get the newer one in Debug only, and apps that pin an older version directly hit build error `NU1605`; update OpenTelemetry to 1.15.3 or newer.
 - **Apps with all logging providers disabled and no tracing start sending `traceparent` on `HttpClient`.** Keeping any logging provider enabled avoids the change, or set `ClickToHandler:Enabled` to `false` when testing without trace headers.
 - **In manual browser setup (without the Vite plugin), calling `shutdown()` on an older handle after re-initialization stops the newer runtime.** Use the Vite plugin, or reload the page if HMR re-initializes the runtime.
 

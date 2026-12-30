@@ -100,7 +100,7 @@ group.MapPost("/", Create).WithValidation<ProductRequest>()
 | `action Controller.Method` | none | executed |
 | `handler Type.Method` | the optional line above | executed |
 | `SELECT products` (Npgsql) | none | executed |
-| `GET https://…` (HttpClient) | none | executed |
+| `GET https://…` (HttpClient) | none; beside your own OpenTelemetry tracing, `AddHttpClientInstrumentation()` there | executed |
 
 ### Options
 
@@ -110,7 +110,6 @@ group.MapPost("/", Create).WithValidation<ProductRequest>()
 | `EnableOutsideDevelopment` | `false` | `ClickToHandler:Enabled` (`true` turns it on anywhere, `false` turns it off even in Development) |
 | `ServiceName` | application name | none |
 | `KeepDbStatements` | `false` (SQL replaced by "operation + tables") | none |
-| `WrapperSpansBesideAppTracing` | `false` | none |
 | `QueueCapacity` / `ExportTimeout` | 2048 / 2 s | none |
 
 ### Invalid settings
@@ -128,15 +127,18 @@ Warnings are logged once at start-up under the `click-to-handler` prefix.
 
 ### If your app already uses OpenTelemetry tracing
 
-click-to-handler is then a pure observer: it follows **your** sampling. It shows only the requests your sampler records, and
-never changes your sampler's decisions, exporters, enrichment callbacks, processors, the activities they see, or the
-`traceparent` sent downstream. Its own export traffic never shows up in your traces or HTTP client metrics.
-A warning is logged at start-up, and the viewer notes it under **Explain -> Visibility**. To see every request in
-Development, sample everything there (for example `AlwaysOnSampler` in `appsettings.Development.json`-driven configuration).
+There is nothing to set up. You see the same steps as in any other app, and your own tracing stays as it is: its sampling,
+exporters, processors and callbacks are not touched, your app sends the same `traceparent`, and the steps of
+click-to-handler never appear in it. This includes every app made from an Aspire template.
 
-Endpoint/action/handler spans would become parents your own tool never receives, so they are **off** in that case.
-`WrapperSpansBesideAppTracing = true` turns them on (inside sampled requests only) and accepts those broken parent
-links in your own tool. You always get server, database and HttpClient spans.
+- **Only requests that your sampler records are shown.** A line at start-up and **Explain -> Visibility** in the viewer say
+  so. To see every request, sample everything in Development, for example with `AlwaysOnSampler`.
+- **Database calls are shown even if you do not trace Npgsql.** click-to-handler then records them for itself, except the
+  opening of a connection. If you do trace Npgsql, your sampler decides about these calls too.
+- **Calls to other services are shown if your app traces them**, with `AddHttpClientInstrumentation()`. The Aspire templates
+  include it.
+
+[Known limitations](limitations.md) names two rare side effects.
 
 ### Privacy
 

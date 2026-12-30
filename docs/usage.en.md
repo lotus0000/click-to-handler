@@ -102,7 +102,7 @@ another VS Code-based editor on `PATH` (such as `codium`). Anything other than `
 - **The viewer/collector is not running:** the viewer page will not open and the Vite dev server logs one line saying the collector is unreachable. Start `click-to-handler` in your app's folder.
 - **The app runs in Release or outside Development:** click-to-handler is compiled out of Release builds and defaults to Development only, so no backend spans appear. Run in Debug with `ASPNETCORE_ENVIRONMENT=Development` (or set `ClickToHandler:Enabled=true` in Debug).
 - **Port 4318 is already taken:** `click-to-handler` exits with code 2 and says whether another viewer or another program holds the port. Start it with `--urls http://127.0.0.1:<port>` and set `ClickToHandler:Endpoint` plus `CLICK_TO_HANDLER_COLLECTOR` (or the Vite plugin's `collector` option) to match.
-- **The app has its own OpenTelemetry sampler:** a warning is logged at start-up, **Explain -> Visibility** notes it in the viewer, and only sampled requests appear. Enable `AlwaysOnSampler` in Development to see every request.
+- **The app has its own OpenTelemetry sampler:** a line at start-up and **Explain -> Visibility** in the viewer say so, and only the requests it samples appear. Enable `AlwaysOnSampler` in Development to see every request.
 - **The request started more than a second after the click:** the request appears under "No interaction" instead of under the click. Raise `windowMs` in `clickToHandler({ windowMs })` or wrap the flow in `trackInteraction`.
 - **The request goes to another origin:** the browser span and backend span appear as separate traces without a shared link. Proxy the API through Vite or allow the origin in `clickToHandler({ propagateTo: ['https://api.example'] })`.
 

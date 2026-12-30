@@ -106,7 +106,7 @@ node scripts/demo.mjs
 - **資料不會離開你的電腦。** viewer 只監聽 `127.0.0.1`，也不會從網路載入資源。若接上 coding agent，它讀取的資料會送到你使用的模型。
 - **不記錄 SQL 原文、參數、header 或 body。** 資料庫查詢只顯示像 `UPDATE products` 這樣的摘要。例外訊息與 stack trace 會顯示。
 - **每次請求額外負擔低於 0.1 ms**，詳見[效能測試](benchmarks/README.md)。viewer 沒開時，你的應用程式照常運作。
-- **不影響原有的 OpenTelemetry。** click-to-handler 會沿用你原本的 sampling 設定，不做任何改動。
+- **可以和你原有的 OpenTelemetry 一起用**，例如 Aspire 專案。你的追蹤紀錄不會改變，看得到的是你的 sampler 有記錄的請求。
 
 ## 目前還不支援
 

@@ -94,7 +94,7 @@ CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
 - **viewer / collector 尚未啟動：** 開不了 viewer 頁面，且 Vite 終端會印出一行提示找不到 collector。請到應用程式資料夾執行 `click-to-handler`。
 - **應用程式以 Release 版本或非 Development 模式執行：** Release 版本不會編譯進 click-to-handler，且預設僅在 Development 啟用，因此看不到後端 span。請改用 Debug 並設 `ASPNETCORE_ENVIRONMENT=Development`（或在 Debug 設定 `ClickToHandler:Enabled=true`）。
 - **4318 連接埠已被占用：** `click-to-handler` 會以結束碼 2 退出並說明是另一個 viewer 或其他程式占用了連接埠。請改用 `--urls http://127.0.0.1:<port>` 啟動，並同步設定後端的 `ClickToHandler:Endpoint` 與前端的 `CLICK_TO_HANDLER_COLLECTOR`（或 Vite 外掛的 `collector` 選項）。
-- **應用程式本身已有 OpenTelemetry sampler：** 啟動時會印出警告，viewer 的 **Explain -> Visibility** 也會標示，且只會出現被取樣的請求。在 Development 改用 `AlwaysOnSampler` 即可看到每個請求。
+- **應用程式本身已有 OpenTelemetry sampler：** 啟動時會印出一行說明，viewer 的 **Explain -> Visibility** 也會標示，而且只會出現被取樣的請求。在 Development 改用 `AlwaysOnSampler` 即可看到每個請求。
 - **請求在點擊超過 1 秒後才發出：** 請求會顯示在「No interaction」而非該次點擊底下。請調高 `clickToHandler({ windowMs })` 或用 `trackInteraction` 包住流程。
 - **請求送到不同 origin：** 瀏覽器與後端會分成兩筆沒有關聯的 trace。請透過 Vite proxy 轉送 API，或在 `clickToHandler({ propagateTo: ['https://api.example'] })` 允許該 origin。
 

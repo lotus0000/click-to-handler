@@ -108,7 +108,7 @@ This needs the .NET 10 SDK, Node 24, and Docker for the shop's PostgreSQL. It pr
 - **Nothing leaves your computer.** The viewer listens on 127.0.0.1 only and loads nothing from the internet. If you connect a coding agent, what it reads goes to the model you use.
 - **No SQL text, parameters, headers or bodies are recorded.** A database call shows as `UPDATE products`. Exception messages and stack traces are shown.
 - **It costs less than 0.1 ms per request** in [our benchmark](benchmarks/README.md). When the viewer is not running, your app works as before.
-- **Your own OpenTelemetry stays as it is.** click-to-handler then follows your sampling and changes nothing.
+- **It works beside your own OpenTelemetry**, for example in Aspire apps. Your traces stay as they are, and you see the requests that your sampler records.
 
 ## What it does not do yet
 
