@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { trackInteraction } from '../src/index'
 import { named, parentId, sleep, start, traceparent } from './support'
 
@@ -85,6 +85,45 @@ describe('heuristic correlation', () => {
     expect(traceparent(current.calls[0])).toBeNull()
     expect(traceparent(current.calls[1])).not.toBeNull()
     expect(named(current.spans(), 'GET /x')).toHaveLength(0)
+  })
+
+  it('a request to another origin on this computer is recorded and sent exactly as the app made it', async () => {
+    current = start()
+    const init = { method: 'POST', headers: { 'x-app': '1' } }
+    const origins = ['https://localhost:7042', 'http://api.localhost:5000', 'http://127.0.0.1:5001', 'http://[::1]:5002']
+    for (const origin of origins) {
+      button('<button>Order</button>').click()
+      await fetch(`${origin}/api/orders?secret=1`, init)
+
+      const [client] = named(current.spans(), `POST ${origin}/api/orders`)
+      expect(client.attributes['click_to_handler.request.origin']).toBe(origin)
+      expect(client.attributes['url.path']).toBe('/api/orders')
+      expect(parentId(client)).toBe(named(current.spans(), 'interaction: Order').at(-1)!.spanContext().spanId)
+    }
+    expect(vi.mocked(current.fake).mock.calls.map(c => c[1])).toEqual(origins.map(() => init))
+    for (const [, sent] of vi.mocked(current.fake).mock.calls) expect(sent).toBe(init)
+    expect(JSON.stringify(current.spans().map(s => s.attributes))).not.toContain('secret')
+  })
+
+  it('without a click, or for telemetry, a request to another origin on this computer is not recorded', async () => {
+    current = start()
+    await fetch('https://localhost:7042/api/orders')
+    button('<button>Order</button>').click()
+    await fetch('http://localhost:4999/v1/logs', { method: 'POST' })
+    await fetch('https://localhost.example/api/orders')
+
+    expect(current.spans()).toHaveLength(0)
+  })
+
+  it('with propagateTo, a request to another origin on this computer is joined as before', async () => {
+    current = start({ propagateTo: ['https://localhost:7042'] })
+    button('<button>Order</button>').click()
+
+    await fetch('https://localhost:7042/api/orders')
+
+    const [client] = named(current.spans(), 'GET /api/orders')
+    expect(client.attributes['click_to_handler.request.origin']).toBeUndefined()
+    expect(traceparent(current.calls[0])).toContain(client.spanContext().spanId)
   })
 
   it('requests to the collector are never traced, and the original fetch is exposed', async () => {

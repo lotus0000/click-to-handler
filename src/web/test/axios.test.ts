@@ -58,6 +58,22 @@ describe('Axios', () => {
     expect(current.spans()).toHaveLength(0)
   })
 
+  it('a request to another origin on this computer is recorded once and keeps its headers', async () => {
+    xhr = installFakeXhr()
+    current = start()
+    const api = axios.create({ baseURL: 'https://localhost:7042', adapter: 'xhr' })
+    instrumentAxios(api)
+
+    await trackInteraction('Explicit', ix => api.get('/api/orders', ix.axiosConfig()))
+    document.body.innerHTML = '<button>Order</button>'
+    document.querySelector('button')!.click()
+    await api.get('/api/orders')
+
+    const clients = named(current.spans(), 'GET https://localhost:7042/api/orders')
+    expect(clients.map(c => c.attributes['click_to_handler.correlation'])).toEqual(['explicit', 'heuristic'])
+    for (const call of xhr.calls) expect(call.headers.get('traceparent')).toBeNull()
+  })
+
   it('5xx responses mark the span as an error and still reject', async () => {
     current = start()
     const { api } = fakeAxios()
