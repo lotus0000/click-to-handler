@@ -15,7 +15,7 @@ It is a local development tool. Release builds of your app contain none of it.
 
 ## Quick start
 
-You need the .NET 10 SDK or newer, and a frontend that uses Vite 6 or newer.
+You need the .NET 10 SDK or newer, a web project targeting .NET 10 or newer, and a frontend that uses Vite 6 or newer.
 
 **1. Start the viewer** in the folder of your repository:
 
@@ -23,6 +23,8 @@ You need the .NET 10 SDK or newer, and a frontend that uses Vite 6 or newer.
 dotnet tool install -g ClickToHandler
 click-to-handler
 ```
+
+Leave the viewer running and use a second terminal for the next steps. Without installing, `dnx ClickToHandler --yes` runs it once (`dnx` comes with the .NET 10 SDK).
 
 **2. Add the package to your web project**, for Debug builds only:
 
@@ -112,7 +114,7 @@ This needs the .NET 10 SDK, Node 24, and Docker for the shop's PostgreSQL. It pr
 
 - Databases other than PostgreSQL.
 - Steps for the services and repositories that your handler calls. Their database calls and exceptions do show.
-- Opening files in Visual Studio. VS Code, Rider and code-server work; for others there is "Copy path:line".
+- Opening files in Visual Studio. VS Code, Cursor, Rider, code-server and other VS Code-based editors (`--editor <command>`) work; for others there is "Copy path:line".
 - Apps below .NET 10.
 
 [All known limits](docs/limitations.md)

@@ -11,11 +11,11 @@
 
 [English](README.md) | 繁體中文
 
-這是一套本地開發工具。你的 Release 建置不會包含它任何一部分。
+這是一套本機開發工具。你的 Release 版本不會包含它任何一部分。
 
 ## 快速開始
 
-你需要 .NET 10 SDK 以上，以及使用 Vite 6 以上的前端專案。
+你需要 .NET 10 SDK 以上、目標框架為 .NET 10 以上的 Web 專案，以及使用 Vite 6 以上的前端專案。
 
 **1. 在專案目錄啟動 viewer：**
 
@@ -23,6 +23,8 @@
 dotnet tool install -g ClickToHandler
 click-to-handler
 ```
+
+讓 viewer 保持執行，並開第二個終端機進行後續步驟。不先安裝的話，可以直接執行 `dnx ClickToHandler --yes` 跑一次（`dnx` 內建於 .NET 10 SDK）。
 
 **2. 在 Web 專案加入套件**，僅限 Debug 建置：
 
@@ -100,7 +102,7 @@ node scripts/demo.mjs
 
 ## 加進專案安全嗎？
 
-- **Release 建置完全不包含它。** 自動化測試會以 Release 發佈範例專案，只要殘留任何 click-to-handler 內容就會失敗。如果你的 Dockerfile 把 `dotnet restore` 獨立成一步，請寫 `dotnet restore -p:Configuration=Release`；漏掉時建置會提醒你。
+- **Release 版本完全不包含它。** 自動化測試會以 Release 版本發佈範例專案，只要殘留任何 click-to-handler 內容就會失敗。如果你的 Dockerfile 把 `dotnet restore` 獨立成一步，請寫 `dotnet restore -p:Configuration=Release`；漏掉時建置會提醒你。
 - **資料不會離開你的電腦。** viewer 只監聽 `127.0.0.1`，也不會從網路載入資源。若接上 coding agent，它讀取的資料會送到你使用的模型。
 - **不記錄 SQL 原文、參數、header 或 body。** 資料庫查詢只顯示像 `UPDATE products` 這樣的摘要。例外訊息與 stack trace 會顯示。
 - **每次請求額外負擔低於 0.1 ms**，詳見[效能測試](benchmarks/README.md)。viewer 沒開時，你的應用程式照常運作。
@@ -110,8 +112,8 @@ node scripts/demo.mjs
 
 - PostgreSQL 以外的資料庫。
 - Handler 內部呼叫的 service 與 repository 方法（但它們執行的資料庫查詢和例外都會顯示）。
-- 在 Visual Studio 開啟檔案。支援 VS Code、Rider 與 code-server；其他編輯器可用「Copy path:line」。
-- .NET 10 以下的專案。
+- 在 Visual Studio 開啟檔案。支援 VS Code、Cursor、Rider、code-server 及其他以 VS Code 為基礎的編輯器（透過 `--editor <command>`）；其他編輯器可用「Copy path:line」。
+- .NET 9 和更早的版本。
 
 [查看所有已知限制](docs/limitations.md)
 
