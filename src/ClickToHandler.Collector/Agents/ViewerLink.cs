@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,8 @@ internal sealed class ViewerProblem(string message) : Exception(message);
 internal sealed class ViewerLink(string[] args) : IAsyncDisposable
 {
     private static readonly TimeSpan ProbeTime = TimeSpan.FromSeconds(3);
+    // Windows tries for about two seconds before it reports that nothing listens at a port.
+    private static readonly TimeSpan ConnectTime = TimeSpan.FromSeconds(10);
     // No proxy: the viewer is on this machine.
     private readonly HttpClient _client = new(new SocketsHttpHandler { UseProxy = false, AllowAutoRedirect = false }) { Timeout = Timeout.InfiniteTimeSpan };
     private readonly SemaphoreSlim _one = new(1, 1);
@@ -100,6 +103,7 @@ internal sealed class ViewerLink(string[] args) : IAsyncDisposable
     /// <summary>The source roots of the viewer at the address; null if nothing listens there. Throws if it is another program.</summary>
     public async Task<IReadOnlyList<string>?> ProbeAsync(Uri address, CancellationToken cancel)
     {
+        if (!await ListensAsync(address, cancel)) return null;
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         limit.CancelAfter(ProbeTime);
         try
@@ -112,6 +116,18 @@ internal sealed class ViewerLink(string[] args) : IAsyncDisposable
         catch (HttpRequestException e) when (e.HttpRequestError == HttpRequestError.ConnectionError) { return null; }
         catch (Exception e) when (e is HttpRequestException or JsonException or InvalidOperationException || (e is OperationCanceledException && !cancel.IsCancellationRequested)) { }
         throw Taken(address);
+    }
+
+    private static async Task<bool> ListensAsync(Uri address, CancellationToken cancel)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        limit.CancelAfter(ConnectTime);
+        using var client = new TcpClient();
+        try { await client.ConnectAsync(address.DnsSafeHost, address.Port, limit.Token); }
+        catch (SocketException) { return false; }
+        // Too busy to take the connection, but there.
+        catch (OperationCanceledException) when (!cancel.IsCancellationRequested) { }
+        return true;
     }
 
     private static ViewerProblem Taken(Uri address) => new(

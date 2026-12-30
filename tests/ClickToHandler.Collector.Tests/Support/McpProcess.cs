@@ -13,6 +13,7 @@ internal sealed class McpProcess : IAsyncDisposable
     private readonly ConcurrentQueue<string> _output = new();
     private readonly ConcurrentDictionary<int, TaskCompletionSource<JsonElement>> _answers = new();
     private readonly StringBuilder _errors = new();
+    private readonly SemaphoreSlim _writing = new(1, 1);
     private readonly Task _reader;
     private int _id;
 
@@ -84,15 +85,22 @@ internal sealed class McpProcess : IAsyncDisposable
 
     private async Task SendAsync(object message)
     {
-        await Process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(message));
-        await Process.StandardInput.FlushAsync();
+        await _writing.WaitAsync();
+        try
+        {
+            await Process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(message));
+            await Process.StandardInput.FlushAsync();
+        }
+        finally { _writing.Release(); }
     }
 
-    /// <summary>Closes stdin and returns how long the process took to end.</summary>
+    /// <summary>Closes stdin after the last message is written, and returns how long the process took to end.</summary>
     public async Task<TimeSpan> CloseAsync()
     {
+        await _writing.WaitAsync();
         var watch = Stopwatch.StartNew();
-        Process.StandardInput.Close();
+        try { Process.StandardInput.Close(); }
+        finally { _writing.Release(); }
         await Process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(20));
         return watch.Elapsed;
     }
