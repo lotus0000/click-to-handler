@@ -15,7 +15,6 @@ describe('execution tree', () => {
     const endpoint = items()[3]
     expect(within(endpoint).getByText('endpoint')).toBeInTheDocument()
     expect(within(endpoint).queryByText('route → Orders.LoadAsync')).toBeNull()
-    expect(screen.getByLabelText('Evidence legend')).toHaveTextContent(/Executed.*Routing metadata.*Linked by timing.*Not visible/)
     unmount()
 
     render(<ExecutionTree view={heuristic} selected={null} onSelect={() => {}} slowMs={200} />)
@@ -237,6 +236,30 @@ describe('execution tree', () => {
 
     const internalRow = items().find(i => i.dataset.spanId === 'int-1')!
     expect(within(internalRow).getByTitle('handler stays when kind differs').textContent).toBe('handler stays when kind differs')
+  })
+
+  it('shows only the marks present in the trace in the legend, and omits the legend when none occur', () => {
+    // failure has no route chip (handler ran below endpoint), no heuristic links, and only normal uncovered-time gaps.
+    const { unmount: unmountFailure } = render(<ExecutionTree view={failure} selected={null} onSelect={() => {}} slowMs={200} />)
+    expect(screen.queryByLabelText('Evidence legend')).toBeNull()
+    unmountFailure()
+
+    // success has only a warning gap (no-server-span on http-client); no route chip and no heuristic link.
+    const { unmount: unmountSuccess } = render(<ExecutionTree view={success} selected={null} onSelect={() => {}} slowMs={200} />)
+    const successLegend = screen.getByLabelText('Evidence legend')
+    expect(within(successLegend).getByText('Not visible')).toBeInTheDocument()
+    expect(within(successLegend).queryByText('Routing metadata')).toBeNull()
+    expect(within(successLegend).queryByText('Linked by timing')).toBeNull()
+    expect(within(successLegend).queryByText('Executed')).toBeNull()
+    unmountSuccess()
+
+    // heuristic has a visible route chip, heuristic links, and warning gaps.
+    render(<ExecutionTree view={heuristic} selected={null} onSelect={() => {}} slowMs={200} />)
+    const heuristicLegend = screen.getByLabelText('Evidence legend')
+    expect(within(heuristicLegend).getByText('Routing metadata')).toBeInTheDocument()
+    expect(within(heuristicLegend).getByText('Linked by timing')).toBeInTheDocument()
+    expect(within(heuristicLegend).getByText('Not visible')).toBeInTheDocument()
+    expect(within(heuristicLegend).queryByText('Executed')).toBeNull()
   })
 
   it('deep chains cap their indentation', () => {

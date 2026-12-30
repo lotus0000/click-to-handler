@@ -1,12 +1,12 @@
 import { ChevronRight, TriangleAlert } from 'lucide-react'
 import { memo, useCallback, useMemo, useState, type KeyboardEvent } from 'react'
-import type { TraceView } from '@/api/types'
+import type { NodeView, TraceView } from '@/api/types'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/utils'
 import { formatMs } from '@/model/time'
 import { rows, spansWithRecordedMethodBelow, traceBounds, treeSpanName, type Row } from '@/model/tree'
-import { CorrelationBadge, GapChip, gapShownInTree, KindTag, RoutingChip } from './badges'
+import { CorrelationBadge, GapChip, gapShownInTree, isWarningGap, KindTag, RoutingChip } from './badges'
 
 // Indentation stops growing here so deep chains keep room for names; the real depth is shown instead.
 const MAX_INDENT_LEVELS = 12
@@ -22,6 +22,23 @@ export function ExecutionTree({ view, selected, onSelect, slowMs }: {
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const bounds = useMemo(() => traceBounds(view.roots), [view])
   const withRecordedMethod = useMemo(() => spansWithRecordedMethodBelow(view.roots), [view])
+  const marks = useMemo(() => {
+    let routing = false
+    let heuristic = false
+    let warning = false
+    const stack: NodeView[] = [...view.roots]
+    while (stack.length > 0) {
+      const node = stack.pop()!
+      if (!routing && node.code?.evidence === 'routing' && !(node.kind === 'endpoint' && withRecordedMethod.has(node.span.spanId))) {
+        routing = true
+      }
+      if (!heuristic && node.correlation === 'heuristic') heuristic = true
+      if (!warning && node.gaps.some(g => isWarningGap(g.kind))) warning = true
+      if (routing && heuristic && warning) break
+      for (let i = 0; i < node.children.length; i++) stack.push(node.children[i])
+    }
+    return { routing, heuristic, warning }
+  }, [view, withRecordedMethod])
   const total = Math.max(bounds.totalMs, 0.001)
   const list = useMemo(() => rows(view.roots, collapsed, slowMs, bounds.origin), [view, collapsed, slowMs, bounds.origin])
   const toggle = useCallback(
@@ -37,7 +54,7 @@ export function ExecutionTree({ view, selected, onSelect, slowMs }: {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <Legend />
+      <Legend marks={marks} />
       <div className={cn(columns, 'border-b px-4 py-1.5 text-xs text-muted-foreground')}>
         <span>Span</span>
         <span className="flex justify-between font-mono">
@@ -68,25 +85,28 @@ export function ExecutionTree({ view, selected, onSelect, slowMs }: {
   )
 }
 
-function Legend() {
+function Legend({ marks }: { marks: { routing: boolean; heuristic: boolean; warning: boolean } }) {
+  if (!marks.routing && !marks.heuristic && !marks.warning) return null
   return (
     <div aria-label="Evidence legend" className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2 text-xs text-muted-foreground">
-      <span className="flex items-center gap-1.5">
-        <span className="h-2 w-4 rounded-sm bg-bar" aria-hidden />
-        Executed
-      </span>
-      <span className="flex items-center gap-1.5">
-        <Badge variant="outline" className="border-routing/40 bg-routing-soft text-routing">route</Badge>
-        Routing metadata
-      </span>
-      <span className="flex items-center gap-1.5">
-        <CorrelationBadge kind="heuristic" />
-        Linked by timing
-      </span>
-      <span className="flex items-center gap-1.5 text-gap">
-        <TriangleAlert className="size-3" aria-hidden />
-        Not visible
-      </span>
+      {marks.routing && (
+        <span className="flex items-center gap-1.5">
+          <Badge variant="outline" className="border-routing/40 bg-routing-soft text-routing">route</Badge>
+          Routing metadata
+        </span>
+      )}
+      {marks.heuristic && (
+        <span className="flex items-center gap-1.5">
+          <CorrelationBadge kind="heuristic" />
+          Linked by timing
+        </span>
+      )}
+      {marks.warning && (
+        <span className="flex items-center gap-1.5 text-gap">
+          <TriangleAlert className="size-3" aria-hidden />
+          Not visible
+        </span>
+      )}
     </div>
   )
 }
