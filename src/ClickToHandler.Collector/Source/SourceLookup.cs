@@ -62,23 +62,28 @@ internal sealed class SourceLookup(PdbSourceMap map, TraceStore store)
     private enum BuildState { Same, Edited, Rebuilt }
 
     /// <summary>
-    /// Whether the file is still what the app that threw was built from. The build knows the file's checksum: first the
-    /// assemblies that the trace names, then the ones beside them (the app's class libraries). Only when none knows the
-    /// file do the times decide.
+    /// Whether the file is still what the app that threw was built from. The build knows the file's checksum: the assemblies
+    /// that the trace names, and the ones beside them (the app's class libraries). Only when none knows the file do the times
+    /// decide.
     /// </summary>
     private BuildState CheckBuild(IReadOnlyList<SpanRecord> spans, SpanRecord thrower, string file, byte[] bytes, DateTime written, DateTime thrown)
     {
-        var named = spans.OrderBy(s => s.Service != thrower.Service).SelectMany(AssembliesOf).DistinctBy(a => a.Path).ToList();
-        foreach (var (assembly, recorded) in named)
-            if (map.BuildOf(assembly, file, bytes) is { } build)
-                return !Guid.TryParse(recorded, out var mvid) || build.Mvid != mvid ? BuildState.Rebuilt : build.Same ? BuildState.Same : BuildState.Edited;
-
-        // The trace has no identity of these, so another build shows only in the time: a running app keeps what it loaded.
+        // An app keeps what it loaded, so nothing that is newer than its start can be what it ran.
         var loaded = StartOf(thrower) ?? thrown;
-        foreach (var (assembly, builtAt) in Neighbours(named.Select(a => a.Path)))
-            if (map.BuildOf(assembly, file, bytes) is { } build)
-                return builtAt > loaded ? BuildState.Rebuilt : build.Same ? BuildState.Same : BuildState.Edited;
+        // The app that threw comes first: another app in the trace can have its own copy of a shared library.
+        var named = spans.OrderBy(s => s.Service != thrower.Service).Prepend(thrower).SelectMany(AssembliesOf)
+            .Where(a => Path.IsPathFullyQualified(a.Path) && map.IsAllowed(a.Path)).DistinctBy(a => a.Path);
+        foreach (var folder in named.GroupBy(a => Path.GetDirectoryName(a.Path)!))
+        {
+            foreach (var (assembly, recorded) in folder)
+                if (map.BuildOf(assembly, file, bytes) is { } build)
+                    return !Guid.TryParse(recorded, out var mvid) || build.Mvid != mvid ? BuildState.Rebuilt : build.Same ? BuildState.Same : BuildState.Edited;
 
+            // The trace has no identity of these, so another build shows only in the time.
+            foreach (var (assembly, builtAt) in Beside(folder.Key, [.. folder.Select(a => a.Path)]))
+                if (map.BuildOf(assembly, file, bytes) is { } build)
+                    return builtAt > loaded ? BuildState.Rebuilt : build.Same ? BuildState.Same : BuildState.Edited;
+        }
         return written > loaded ? BuildState.Edited : BuildState.Same;
     }
 
@@ -95,22 +100,17 @@ internal sealed class SourceLookup(PdbSourceMap map, TraceStore store)
         DateTime.TryParse(span.Resource.GetValueOrDefault("click_to_handler.app.started") as string, CultureInfo.InvariantCulture,
             DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var started) ? started : null;
 
-    /// <summary>The assemblies with a PDB beside them in the same folders, the newest first: a renamed project leaves its old one behind.</summary>
-    private List<(string Path, DateTime BuiltAt)> Neighbours(IEnumerable<string> assemblies)
+    /// <summary>The other assemblies of the folder that have a PDB, the newest first: a renamed project leaves its old one behind.</summary>
+    private List<(string Path, DateTime BuiltAt)> Beside(string folder, HashSet<string> named)
     {
-        var known = assemblies.Where(map.IsAllowed).ToHashSet(StringComparer.Ordinal);
-        var found = new List<(string Path, DateTime BuiltAt)>();
-        foreach (var folder in known.Select(Path.GetDirectoryName).OfType<string>().Distinct())
+        try
         {
-            try
-            {
-                found.AddRange(Directory.EnumerateFiles(folder, "*.dll")
-                    .Where(dll => !known.Contains(dll) && File.Exists(Path.ChangeExtension(dll, ".pdb")) && map.IsAllowed(dll))
-                    .Select(dll => (dll, File.GetLastWriteTimeUtc(dll))));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            return [.. Directory.EnumerateFiles(folder, "*.dll")
+                .Where(dll => !named.Contains(dll) && File.Exists(Path.ChangeExtension(dll, ".pdb")) && map.IsAllowed(dll))
+                .Select(dll => (dll, File.GetLastWriteTimeUtc(dll)))
+                .OrderByDescending(dll => dll.Item2)];
         }
-        return [.. found.OrderByDescending(f => f.BuiltAt)];
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
     }
 
     private static bool IsSource(string path) => SourceExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);

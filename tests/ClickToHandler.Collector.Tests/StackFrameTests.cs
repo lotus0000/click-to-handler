@@ -242,6 +242,36 @@ public sealed class StackFrameTests : IDisposable
         await RefusedAsync(host, "an older build than the one on disk");
     }
 
+    // Two apps in one trace, each with its own copy of the class library that threw in the first one. The other app was
+    // built and started later, and a step of it is a method of the library.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_same_library_in_the_folder_of_another_app_does_not_count(bool edited)
+    {
+        var domain = Directory.CreateDirectory(Path.Combine(_root, "domain")).FullName;
+        var text = FixtureAssembly.FixtureText.Replace("\r\n", "\n");
+        var source = Write(domain, "OrderService.cs", text);
+        FixtureAssembly Build(string output, DateTime at)
+        {
+            var library = FixtureAssembly.Build(output, File.ReadAllText(source), assemblyName: "Domain", sourcePathOverride: source);
+            File.SetLastWriteTimeUtc(library.DllPath, at);
+            return library;
+        }
+        Build(Path.GetDirectoryName(_fixture.DllPath)!, Started.AddMinutes(-1));
+        if (edited) Write(domain, "OrderService.cs", "// one more line\n" + text);
+        var other = Build(Path.Combine(_root, "stock"), Started.AddMinutes(30));
+
+        await using var host = await StartAsync(Frame("Fixture.Orders.Count(String a)", source, 11), started: Started);
+        var step = TestOtlp.Span(Trace, TestOtlp.SpanId(9), Endpoint, "handler Orders.Count", SpanKind.Internal, 2, 3,
+            ("click_to_handler.component", "handler"), ("click_to_handler.code.evidence", "executed"), ("click_to_handler.code.function", "Fixture.Orders.Count"),
+            ("click_to_handler.code.mvid", other.Mvid.ToString()), ("click_to_handler.code.token", other.Token("Fixture.Orders", "Count", "Int32")), ("click_to_handler.code.assembly_path", other.DllPath));
+        await TestOtlp.PostAsync(host.Client, TestOtlp.Request("stock", "ClickToHandler.Components", [step]));
+
+        if (edited) await RefusedAsync(host, "changed after the build");
+        else Assert.True((await FrameAsync(host)).GetProperty("location").GetProperty("found").GetBoolean());
+    }
+
     [Fact]
     public async Task Without_a_step_the_app_itself_tells_which_build_threw()
     {

@@ -116,10 +116,15 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
   function heuristicFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const recent = recentPending()
     if (!recent) return original(input, init)
-    const request = input instanceof Request ? input : undefined
-    // Checked here too, so an untraceable request (collector, a site elsewhere) never creates the interaction span.
-    if (headersCarryTrace(init?.headers ?? request?.headers) || !modeOf(resolve(input))) return original(input, init)
-    return tracedFetch(heuristicSpan(recent), 'heuristic', input, init)
+    let parent: Span | undefined
+    try {
+      const request = input instanceof Request ? input : undefined
+      // Checked here too, so an untraceable request (collector, a site elsewhere) never creates the interaction span.
+      if (!headersCarryTrace(init?.headers ?? request?.headers) && modeOf(resolve(input))) parent = heuristicSpan(recent)
+    } catch {
+      // Arguments that cannot be read: fetch refuses them too, with a rejected promise.
+    }
+    return parent ? tracedFetch(parent, 'heuristic', input, init) : original(input, init)
   }
 
   const onClick = (event: Event) => onInteraction(event, 'click')
@@ -340,8 +345,13 @@ function withTraceHeaders(headers: HeadersInit | undefined, request: Request | u
     for (const [key, value] of Object.entries(carrier)) copy.set(key, value)
     return copy
   }
-  if (Array.isArray(headers)) return [...headers, ...Object.entries(carrier)]
+  if (yieldsPairs(headers)) return [...headers, ...Object.entries(carrier)]
   return { ...headers, ...carrier }
+}
+
+/** An array, but also a Map or the Headers of another window: fetch takes them all. */
+function yieldsPairs(headers: HeadersInit): headers is [string, string][] {
+  return Symbol.iterator in headers
 }
 
 /** The URL Axios will request: it joins baseURL and url as strings (combineURLs), not as WHATWG URL resolution. */
@@ -356,11 +366,10 @@ function axiosUrl(config: AxiosLikeConfig): string {
 function headersCarryTrace(headers: HeadersInit | undefined): boolean {
   if (!headers) return false
   if (headers instanceof Headers) return headers.has('traceparent')
-  if (Array.isArray(headers)) {
-    return headers.some(header => String(header?.[0]).toLowerCase() === 'traceparent')
-  }
-  for (const key in headers) if (key.toLowerCase() === 'traceparent') return true
-  return false
+  // A generator can be read only once, and that belongs to fetch: leave such a request alone.
+  if (yieldsPairs(headers) && (headers[Symbol.iterator]() as unknown) === headers) return true
+  const names = yieldsPairs(headers) ? Array.from(headers, pair => pair[0]) : Object.keys(headers)
+  return names.some(name => String(name).toLowerCase() === 'traceparent')
 }
 
 function axiosCarriesTrace(headers: unknown): boolean {

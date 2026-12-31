@@ -141,12 +141,39 @@ describe('heuristic correlation', () => {
     current = start()
     button('<button>Order</button>').click()
 
-    const badUrl = fetch('http://[invalid')
-    const badHeaders = fetch('/api/orders', { headers: [[]] as unknown as HeadersInit })
+    const refused = [
+      fetch('http://[invalid'),
+      fetch('/api/orders', { headers: [[]] as unknown as HeadersInit }),
+      fetch('/api/orders', { headers: [[Object.create(null), '1']] as unknown as HeadersInit }),
+    ]
 
-    await expect(badUrl).rejects.toBeInstanceOf(TypeError)
-    await expect(badHeaders).rejects.toBeInstanceOf(TypeError)
-    expect(current.fake).toHaveBeenCalledTimes(2)
+    for (const answer of refused) await expect(answer).rejects.toBeInstanceOf(TypeError)
+    expect(current.fake).toHaveBeenCalledTimes(3)
+  })
+
+  // fetch takes headers from everything that yields pairs, also from the Headers of another window or a polyfill.
+  it.each([
+    ['a Map', () => new Map([['x-app', '1']])],
+    ['an object that yields pairs', () => ({ *[Symbol.iterator]() { yield ['x-app', '1'] } })],
+    ['a generator, which can be read once', () => (function* () { yield ['x-app', '1'] })()],
+  ])('headers in %s arrive', async (_, headers) => {
+    current = start()
+    button('<button>Order</button>').click()
+
+    await fetch('/api/orders', { headers: headers() as unknown as HeadersInit })
+
+    expect(current.calls[0].headers.get('x-app')).toBe('1')
+  })
+
+  it('a traceparent in a Map is recognised', async () => {
+    current = start()
+    button('<button>Order</button>').click()
+    const existing = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+
+    await fetch('/api/orders', { headers: new Map([['Traceparent', existing]]) as unknown as HeadersInit })
+
+    expect(traceparent(current.calls[0])).toBe(existing)
+    expect(current.spans()).toHaveLength(0)
   })
 
   it('requests to the collector are never traced, and the original fetch is exposed', async () => {
