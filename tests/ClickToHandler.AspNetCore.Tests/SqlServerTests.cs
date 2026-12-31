@@ -90,6 +90,35 @@ public class SqlServerTests(SqlServerFixture db)
         Assert.Contains("SqlException", spans.Single(s => (string?)s.Attr("click_to_handler.component") == "handler").Exception("stacktrace"));
     }
 
+    // Documented in docs/limitations.md: SqlClient does not report the end of such a command, so there is no step.
+    [Fact]
+    public async Task A_scalar_that_fails_after_its_first_row_is_on_the_handler_only()
+    {
+        var (spans, _) = await RunAsync(Current, connection => connection.ExecuteScalarAsync("SELECT 1 FROM Customers; THROW 50000, 'too late', 1"));
+
+        Assert.Equal(Tree.WithCallsAnd(failed: true), Tree.Of(spans));
+        Assert.Contains("too late", spans.Single(s => (string?)s.Attr("click_to_handler.component") == "handler").Exception("message"));
+    }
+
+    [Fact]
+    public async Task Each_attempt_of_a_command_that_EF_Core_repeats_is_a_step()
+    {
+        var (spans, _) = await RunAsync("/again", a => a.MapGet("/again", async () =>
+        {
+            await using var shop = new Shop(new DbContextOptionsBuilder<Shop>().UseSqlServer(db.ConnectionString,
+                o => o.EnableRetryOnFailure(1, TimeSpan.FromMilliseconds(1), [50001])).Options);
+            var name = Guid.NewGuid().ToString();
+            await shop.Customers.FromSql($"""
+                UPDATE Customers SET Name = Name WHERE Name = {name};
+                IF @@ROWCOUNT = 0 BEGIN INSERT INTO Customers (Name) VALUES ({name}); THROW 50001, 'once more', 1 END;
+                SELECT Id, Name FROM Customers WHERE Name = {name}
+                """).ToListAsync();
+        }).WithClickToHandlerSpan());
+
+        var calls = spans.Where(s => s.Attr("db.system.name") is not null).OrderBy(s => s.Span.StartTimeUnixNano).Select(s => (s.Name, (string?)s.Exception("message")));
+        Assert.Equal([("UPDATE Customers", "once more"), ("UPDATE Customers", null)], calls);
+    }
+
     [Theory]
     [InlineData(Current)]
     [InlineData(Old)]

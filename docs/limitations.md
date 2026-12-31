@@ -38,6 +38,7 @@ What click-to-handler leaves out by design, and the known small problems you mig
 
 - **MySqlConnector 2.6.0 to 2.6.2 does not report that a command failed.** The step looks successful, and the handler above it shows the exception. Version 3 reports only the name of the error, such as `NoSuchTable`; the handler shows the full message.
 - **An error that SQL Server sends while rows are read comes after the command has ended.** The step looks successful, and the handler above it shows the exception. This includes a violated key or constraint when EF Core saves changes.
+- **A failed `ExecuteScalarAsync` on SQL Server can be missing.** SqlClient does not report the end of such a command when the error or the cancellation comes after the first row. The handler above it shows the exception.
 - **A command that is wrapped by a profiler, such as MiniProfiler, can appear twice when it runs through EF Core.** Leave the profiler out in Development.
 - **SQL that cannot be read reliably shows only its operation, or just `SQL`.** An example is a backslash directly before a quote in MySQL, whose meaning depends on a server setting. Nothing of the text is shown then.
 
