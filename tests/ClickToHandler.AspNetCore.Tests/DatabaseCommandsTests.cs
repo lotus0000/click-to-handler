@@ -189,6 +189,22 @@ public class DatabaseCommandsTests
     }
 
     [Fact]
+    public async Task EF_Core_is_ignored_when_the_driver_reports_the_command_itself()
+    {
+        var run = await RunAsync(() =>
+        {
+            foreach (var command in new DbCommand[] { new Npgsql.NpgsqlCommand("SELECT 1 FROM t"), new MySqlConnector.MySqlCommand("SELECT 1 FROM t"), new Microsoft.Data.SqlClient.SqlCommand("SELECT 1 FROM t"), new System.Data.SqlClient.SqlCommand("SELECT 1 FROM t") })
+            {
+                EntityFramework.Write(Executing, new { Command = command });
+                EntityFramework.Write("Microsoft.EntityFrameworkCore.Database.Command.CommandExecuted", new { Command = command });
+            }
+        });
+
+        Assert.Empty(run.Calls);
+        Assert.Empty(run.Logs);
+    }
+
+    [Fact]
     public async Task An_unknown_database_is_read_as_standard_sql()
     {
         var run = await RunAsync(() =>
