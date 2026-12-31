@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Database calls of SQL Server are recorded, through `Microsoft.Data.SqlClient` and `System.Data.SqlClient`.
+- Database calls of MySQL and MariaDB are recorded, through `MySqlConnector`.
+- Database calls of SQLite, Oracle, Firebird, `MySql.Data` and other relational databases are recorded when they run through EF Core.
+- There is nothing to set up. SQL text and parameters stay out, as before.
+- [Known limitations](docs/limitations.md#databases) names what some drivers do not report, such as errors in MySqlConnector 2.6.
+
 ## 0.2.0
 
 click-to-handler links a click in your React app to the ASP.NET Core handler and PostgreSQL queries it ran, then opens the source in your editor.

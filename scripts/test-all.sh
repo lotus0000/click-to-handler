@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Every automated check, in one command. Needs .NET 10, Node and Docker (Postgres for the samples and Testcontainers).
+# Every automated check, in one command. Needs .NET 10, Node and Docker (Postgres for the samples; Postgres, SQL Server and MySQL for Testcontainers).
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"

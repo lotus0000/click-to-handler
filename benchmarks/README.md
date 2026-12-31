@@ -4,7 +4,7 @@ Unpacked performance benchmarks for click-to-handler. Nothing in this directory 
 
 ## What each benchmark measures
 
-- **`ClickToHandler.Benchmarks`** (.NET 10, Release): Measures per-op median, IQR, min–max spread, and thread allocations across backend span recording/serialization (`SqlSummary`, `SpanSerializer`, `MethodIdentity`, `ClickToHandlerExportProcessor`), OTLP ingest (`OtlpReader` protobuf/gzip/JSON), `TraceStore` insert/evict/summary listing, `LiveNotifier` summary batches, `TraceAnalyzer` + `Explainer` (demo 8-span, 2,000-span deep/wide, and 5,000-span deep/wide traces), and `PdbSourceMap` + `/api/source` on a 5,000-line compiled C# file.
+- **`ClickToHandler.Benchmarks`** (.NET 10, Release): Measures per-op median, IQR, min–max spread, and thread allocations across backend span recording/serialization (`SqlSummary`, the commands of Npgsql, SqlClient and EF Core, `SpanSerializer`, `MethodIdentity`, `ClickToHandlerExportProcessor`), OTLP ingest (`OtlpReader` protobuf/gzip/JSON), `TraceStore` insert/evict/summary listing, `LiveNotifier` summary batches, `TraceAnalyzer` + `Explainer` (demo 8-span, 2,000-span deep/wide, and 5,000-span deep/wide traces), and `PdbSourceMap` + `/api/source` on a 5,000-line compiled C# file.
   ```bash
   dotnet run --project benchmarks/ClickToHandler.Benchmarks -c Release
   ```
@@ -37,3 +37,15 @@ Measured on 2026-12-30 on an Apple Silicon Mac (Apple M6, macOS, .NET 10.0.404, 
 | `POST /api/orders` (`SELECT` + `UPDATE` + `INSERT`) | disabled (baseline) | 0.509 ms | 0.685 ms | baseline |
 | `POST /api/orders` (`SELECT` + `UPDATE` + `INSERT`) | collector running | 0.538 ms | 0.796 ms | +0.030 ms (+29.7 us) |
 | `POST /api/orders` (`SELECT` + `UPDATE` + `INSERT`) | collector stopped | 0.571 ms | 0.808 ms | +0.062 ms (+62.2 us) |
+
+## Measured cost per database command
+
+Measured on 2026-12-31 on the same Mac with `ClickToHandler.Benchmarks`, without a database: only the work of click-to-handler counts.
+
+| Reported by | Time per command | Memory per command |
+|---|---:|---:|
+| Npgsql | 2.0 us | 1.9 KB |
+| SqlClient | 2.0 to 2.3 us | 1.8 KB |
+| EF Core (SQLite) | 2.0 to 2.5 us | 1.5 KB |
+
+A real request with five EF Core commands on SQLite took 0.046 to 0.055 ms longer than with `ClickToHandler:Enabled=false` (median, three runs, Debug build, with a small receiver in place of the collector). The script for that measurement is not in this repository.

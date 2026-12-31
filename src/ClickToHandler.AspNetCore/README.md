@@ -4,7 +4,7 @@
 
 ![A click on "Create Order" in a small shop shows the request, the endpoint, the handler, three database calls and the handler's source. A second click on "Create Order (out of stock)" shows the failing steps, the exception and the line that threw it, with the pointer resting on "Open in VS Code".](https://raw.githubusercontent.com/lotus0000/click-to-handler/main/docs/images/demo.gif)
 
-Development-only ASP.NET Core integration for [click-to-handler](https://github.com/lotus0000/click-to-handler) (.NET 10 or newer). Exports recorded request, endpoint, controller action, Minimal API handler, Npgsql, and `HttpClient` spans to the local collector.
+Development-only ASP.NET Core integration for [click-to-handler](https://github.com/lotus0000/click-to-handler) (.NET 10 or newer). Exports recorded request, endpoint, controller action, Minimal API handler, database, and `HttpClient` spans to the local collector. Database calls: PostgreSQL, SQL Server and MySQL directly; SQLite and others through EF Core.
 
 ## Add it to your app
 

@@ -105,7 +105,7 @@ This needs the .NET 10 SDK, Node 22.12 or newer, and Docker for the shop's Postg
 | The request | `fetch` and `XMLHttpRequest`, so Axios too | none |
 | The endpoint, with your handler's source | ASP.NET Core, for Minimal APIs and controllers | none |
 | The handler alone, without binding and filters | controllers: automatic. Minimal APIs: `.WithClickToHandlerSpan()` | [one call inside `#if`](docs/integration.md#optional-handler-spans-for-minimal-apis) |
-| Database calls | PostgreSQL through Npgsql, also below EF Core and Dapper | none |
+| Database calls | PostgreSQL (Npgsql), SQL Server (SqlClient) and MySQL (MySqlConnector), also below EF Core and Dapper. SQLite and others: through EF Core. [Details](docs/integration.md#which-databases) | none |
 | Calls to other services | `HttpClient` | none; beside your own OpenTelemetry, `AddHttpClientInstrumentation()` there |
 | The exception, and your file at the line that threw it | the stack trace of .NET | none |
 
@@ -122,7 +122,7 @@ This needs the .NET 10 SDK, Node 22.12 or newer, and Docker for the shop's Postg
 
 ## What it does not do yet
 
-- Databases other than PostgreSQL.
+- SQLite, Oracle and other databases without EF Core. PostgreSQL, SQL Server and MySQL need no EF Core.
 - Steps for the services and repositories that your handler calls. Their database calls and exceptions do show.
 - Opening files in Visual Studio. VS Code, Cursor, Rider, code-server and other VS Code-based editors (`--editor <command>`) work; for others there is "Copy path:line".
 - Apps below .NET 10.

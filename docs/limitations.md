@@ -4,13 +4,15 @@ What click-to-handler leaves out by design, and the known small problems you mig
 
 ## By design
 
-- **No spans for services or repositories inside a handler.** Only endpoint, controller action, Minimal API handler, ASP.NET Core, `HttpClient`, and PostgreSQL (`Npgsql`) operations are recorded; inner service methods show up through their database calls and exception stack frames.
+- **No spans for services or repositories inside a handler.** Only endpoint, controller action, Minimal API handler, ASP.NET Core, `HttpClient`, and database operations are recorded; inner service methods show up through their database calls and exception stack frames.
 - **Minimal APIs need one call for a handler-only span.** Add `.WithClickToHandlerSpan()` to an endpoint or group if you want a span inside binding and filters; otherwise the endpoint span still links to your handler's source as routing metadata.
-- **PostgreSQL (`Npgsql`) only.** Other database providers (SQL Server, SQLite, MySQL) are not recorded; check their own logging or profiler instead.
+- **SQLite, Oracle and other databases are recorded only through EF Core.** Their drivers report nothing by themselves, so calls with Dapper or plain ADO.NET are missing. PostgreSQL (`Npgsql`), SQL Server (`Microsoft.Data.SqlClient`, `System.Data.SqlClient`) and MySQL (`MySqlConnector`) need no EF Core; see [Which databases](integration.md#which-databases).
+- **Outside an HTTP request, calls to SQL Server, and calls that only EF Core reports, are not recorded.** Background and start-up work shows only its PostgreSQL and `MySqlConnector` calls.
 - **.NET 10 and newer only.** Apps targeting .NET 9 and earlier cannot reference `ClickToHandler.AspNetCore`; upgrade the target framework to `net10.0` or newer.
 - **If your app's own tracing includes ASP.NET Core requests, only the requests that its sampler records are shown.** Enable `AlwaysOnSampler` in Development to see every request.
-- **In an app with its own tracing, outgoing HTTP calls are shown only if the app traces them.** The same goes for opening a database connection and for database calls outside a request, which are shown only if the app traces Npgsql.
-- **Two rare side effects on your own tracing, only if it does not trace Npgsql.** A log line that Npgsql writes during a query, and an activity that your code starts inside an Npgsql callback during a query, carry the id of a step your own tool does not know; add Npgsql to your tracing and neither happens.
+- **In an app with its own tracing, outgoing HTTP calls are shown only if the app traces them.** The same goes for opening a database connection and for database calls outside a request, which are shown only if the app traces the database driver (`Npgsql` or `MySqlConnector`).
+- **Two rare side effects on your own tracing, only if it does not trace Npgsql or MySqlConnector.** A log line that the driver writes during a query, and an activity that your code starts inside a callback of the driver during a query, carry the id of a step your own tool does not know; add the driver to your tracing and neither happens.
+- **Your own observer of SqlClient or EF Core events can receive more of them.** .NET raises an event for every observer as soon as one asks for it. This matters only if you subscribe to these `DiagnosticListener`s yourself and rely on the filter of `Subscribe`; check the event name in `OnNext` too.
 - **What your app traces is read once, at start-up.** Tracing or an `ActivityListener` that is added later is not noticed.
 - **Exception messages, stack traces, and custom app tags are recorded locally.** SQL text, parameters, connection strings, URL query strings, headers, bodies, client addresses, and `enduser.*` tags are never sent, but exceptions and custom tags you add yourself are; keep click-to-handler in Debug and Development only.
 - **Developer exception page catches unhandled exceptions in Development.** The server span gets status 500 without an unhandled flag; open the endpoint, action, or handler span to read the recorded exception.
@@ -31,6 +33,13 @@ What click-to-handler leaves out by design, and the known small problems you mig
 - **An error page that is run again with status 400 is skipped if it has `.WithClickToHandlerSpan()`.** ASP.NET Core cannot tell it from a failed binding. Leave the call off that endpoint; pages for every other status work.
 - **Several apps in one process, as in some integration tests, all record each other's database and outgoing HTTP calls.** Requests are recorded only by the app that answers them; set `ClickToHandler:Enabled` to `false` in tests.
 - **In manual browser setup (without the Vite plugin), calling `shutdown()` on an older handle after re-initialization stops the newer runtime.** Use the Vite plugin, or reload the page if HMR re-initializes the runtime.
+
+### Databases
+
+- **MySqlConnector 2.6.0 to 2.6.2 does not report that a command failed.** The step looks successful, and the handler above it shows the exception. Version 3 reports only the name of the error, such as `NoSuchTable`; the handler shows the full message.
+- **An error that SQL Server sends while rows are read comes after the command has ended.** The step looks successful, and the handler above it shows the exception. This includes a violated key or constraint when EF Core saves changes.
+- **A command that is wrapped by a profiler, such as MiniProfiler, can appear twice when it runs through EF Core.** Leave the profiler out in Development.
+- **SQL that cannot be read reliably shows only its operation, or just `SQL`.** An example is a backslash directly before a quote in MySQL, whose meaning depends on a server setting. Nothing of the text is shown then.
 
 ### Clicking around
 

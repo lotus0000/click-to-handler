@@ -106,8 +106,20 @@ This does not change what your endpoints answer, with one exception for error pa
 | `endpoint …` (binding + filters + handler + result) | none | executed; its method is *routing metadata* |
 | `action Controller.Method` | none | executed |
 | `handler Type.Method` | the optional line above | executed |
-| `SELECT products` (Npgsql) | none | executed |
+| `SELECT products` ([which databases](#which-databases)) | none | executed |
 | `GET https://…` (HttpClient) | none; beside your own OpenTelemetry tracing, `AddHttpClientInstrumentation()` there | executed |
+
+### Which databases
+
+| Database | Recorded |
+|---|---|
+| PostgreSQL | every command of `Npgsql`, also below EF Core and Dapper |
+| SQL Server | every command of `Microsoft.Data.SqlClient` and `System.Data.SqlClient` in a request, also below EF Core and Dapper |
+| MySQL, MariaDB | every command of `MySqlConnector`, also below EF Core and Dapper |
+| SQLite, Oracle, Firebird, `MySql.Data` and other relational databases | the commands that EF Core runs in a request |
+
+There is nothing to set up. One command is one step. [Known limitations](limitations.md#databases) names what a driver
+does not report.
 
 ### Options
 
@@ -145,17 +157,17 @@ hand, and an app that registers its own `ActivitySource`.
 - **If your tracing leaves them out, you see all of them.** click-to-handler then records them for itself. It needs the log
   category `Microsoft.AspNetCore.Hosting.Diagnostics` for that. If that is switched off, the viewer stays empty, and a
   warning at start-up tells you to add `AddAspNetCoreInstrumentation()`.
-- **Database calls are shown even if you do not trace Npgsql.** click-to-handler then records them for itself, except the
-  opening of a connection. If you do trace Npgsql, your sampler decides about these calls too.
+- **Database calls are shown even if you do not trace them.** click-to-handler then records them for itself, except the
+  opening of a connection. If you do trace `Npgsql` or `MySqlConnector`, your sampler decides about its calls too.
 - **Calls to other services are shown if your app traces them**, with `AddHttpClientInstrumentation()`. The Aspire templates
   include it.
 
-[Known limitations](limitations.md) names two rare side effects.
+[Known limitations](limitations.md) names three rare side effects.
 
 ### Privacy
 
 Never sent: SQL text and parameters (SQL becomes "operation + tables"; if the text cannot be read reliably, only the
-operation), connection strings, URL query strings, request/response bodies, header values
+operation), connection strings, database user names, URL query strings, request/response bodies, header values
 (including `user_agent.original` and any `http.*.header.*` tags), client addresses, `enduser.*` tags and method
 arguments. Sent: exception messages and stack traces (Development only). If your own instrumentation adds other tags
 to request activities (for example through an enrichment callback), those tags are sent too.

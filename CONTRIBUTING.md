@@ -6,7 +6,7 @@ Thank you for helping improve click-to-handler.
 
 - .NET 10 SDK (see `global.json`)
 - Node 24
-- Docker (for the PostgreSQL tests and the sample shop)
+- Docker (for the tests with PostgreSQL, SQL Server and MySQL, and for the sample shop)
 
 ## Running checks
 

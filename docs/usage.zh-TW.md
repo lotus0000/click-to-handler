@@ -102,6 +102,7 @@ CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
 - **應用程式以 Release 版本或非 Development 模式執行：** Release 版本不會編譯進 click-to-handler，且預設僅在 Development 啟用，因此看不到後端 span。請改用 Debug 並設 `ASPNETCORE_ENVIRONMENT=Development`（或在 Debug 設定 `ClickToHandler:Enabled=true`）。
 - **4318 連接埠已被占用：** `click-to-handler` 會以結束碼 2 退出；如果占用的是另一個 viewer，也會說明。請改用 `--urls http://127.0.0.1:<port>` 啟動，並同步設定後端的 `ClickToHandler:Endpoint` 與前端的 `CLICK_TO_HANDLER_COLLECTOR`（或 Vite 外掛的 `collector` 選項）。
 - **應用程式本身已有 OpenTelemetry sampler：** 啟動時會印出一行說明，viewer 的 **Explain -> Visibility** 也會標示，而且只會出現被取樣的請求。在 Development 改用 `AlwaysOnSampler` 即可看到每個請求。
+- **少了某個資料庫操作：** SQLite、Oracle 等資料庫只有透過 EF Core 才會被記錄。PostgreSQL、SQL Server 與 MySQL 不需要 EF Core。詳見 [Which databases](integration.md#which-databases)。
 - **請求在點擊超過 1 秒後才發出：** 請求會顯示在「No interaction」而非該次點擊底下。請調高 `clickToHandler({ windowMs })` 或用 `trackInteraction` 包住流程。
 - **前端呼叫的 API 在另一個 origin：** 點擊和請求是一筆，API 的步驟是另一筆。請透過 Vite proxy 轉送 API，或用 `clickToHandler({ propagateTo: ['https://localhost:7042'] })` 接成同一筆；此時 API 的 CORS 設定要允許 `traceparent` header（`AllowAnyHeader()` 就可以）。沒有設定 `propagateTo` 時，送往其他電腦的請求不會被記錄。
 
