@@ -1,8 +1,11 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Diagnostics;
 using ClickToHandler.AspNetCore.Tests.Support;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
@@ -20,6 +23,7 @@ public class CoexistenceTests
 {
     private static readonly ActivitySource AppSource = new("App.Work");
     private static readonly ActivitySource Npgsql = new("Npgsql"); // the app does not trace it
+    private static readonly ActivitySource MySql = new("MySqlConnector"); // nor this
 
     public enum AppSampling { Everything, Nothing, ParentBased }
 
@@ -57,8 +61,18 @@ public class CoexistenceTests
         _ => new ParentBasedSampler(new AlwaysOffSampler()),
     };
 
-    private static async Task<Observation> RunAsync(AppSampling sampling, bool withClickToHandler)
+    // A command that fails before it reaches a server still raises the events of SqlClient.
+    private static void FailOnSqlServer(DbConnection connection)
     {
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT 1 FROM sales";
+        Assert.Throws<InvalidOperationException>(() => command.ExecuteReader());
+    }
+
+    private static async Task<Observation> RunAsync(AppSampling sampling, bool withClickToHandler, bool tracesDatabases = false)
+    {
+        await using var sqlite = new SqliteConnection("Data Source=:memory:");
+        sqlite.Open();
         var exported = new List<Activity>();
         var counters = new Counters();
         var inside = new ConcurrentQueue<string>();
@@ -74,13 +88,24 @@ public class CoexistenceTests
                         ? "none"
                         : $"{current.Source.Name}|{current.DisplayName}|recorded={current.Recorded}|alldata={current.IsAllDataRequested}|tags={current.TagObjects.Count()}");
                 }
-                a.MapGet("/work", async (IHttpClientFactory factory) =>
+                a.MapGet("/work", async (IHttpClientFactory factory, Shop shop) =>
                 {
                     using (AppSource.StartActivity("app-work")) { }
                     Observe();
                     using (AppSource.StartActivity("app-around"))
                     {
                         using (Npgsql.StartActivity("query", ActivityKind.Client)) { }
+                        Observe();
+                        await shop.Database.ExecuteSqlRawAsync("CREATE TABLE IF NOT EXISTS stock (id int)");
+                        Observe();
+                        await Assert.ThrowsAsync<SqliteException>(() => shop.Database.ExecuteSqlRawAsync("DELETE FROM missing"));
+                        Observe();
+                        FailOnSqlServer(new Microsoft.Data.SqlClient.SqlConnection());
+                        Observe();
+                        FailOnSqlServer(new System.Data.SqlClient.SqlConnection());
+                        Observe();
+                        using (MySql.StartActivity("Open", ActivityKind.Client)) Observe();
+                        using (MySql.StartActivity("Execute", ActivityKind.Client)) { }
                         Observe();
                         using var response = await factory.CreateClient().GetAsync($"{stub.Url}/downstream");
                     }
@@ -92,7 +117,15 @@ public class CoexistenceTests
             {
                 b.Logging.AddProvider(logs);
                 b.Services.AddHttpClient();
-                b.Services.AddOpenTelemetry().WithTracing(t => t
+                b.Services.AddDbContext<Shop>(o => o.UseSqlite(sqlite));
+                b.Services.AddOpenTelemetry().WithTracing(t => (tracesDatabases
+                        ? t.AddSqlClientInstrumentation(o =>
+                            {
+                                o.RecordException = true;
+                                o.EnrichWithSqlCommand = (_, _) => Interlocked.Increment(ref counters.Enrich);
+                            })
+                            .AddEntityFrameworkCoreInstrumentation(o => o.EnrichWithIDbCommand = (_, _) => Interlocked.Increment(ref counters.Enrich))
+                        : t)
                     .AddAspNetCoreInstrumentation(o =>
                     {
                         o.RecordException = true;
@@ -146,14 +179,17 @@ public class CoexistenceTests
     }
 
     [Theory]
-    [InlineData(AppSampling.Everything)]
-    [InlineData(AppSampling.Nothing)]
-    [InlineData(AppSampling.ParentBased)]
-    public async Task The_apps_own_tracing_behaves_identically_with_and_without_ClickToHandler(AppSampling sampling)
+    [InlineData(AppSampling.Everything, false)]
+    [InlineData(AppSampling.Nothing, false)]
+    [InlineData(AppSampling.ParentBased, false)]
+    [InlineData(AppSampling.Everything, true)]
+    [InlineData(AppSampling.Nothing, true)]
+    [InlineData(AppSampling.ParentBased, true)]
+    public async Task The_apps_own_tracing_behaves_identically_with_and_without_ClickToHandler(AppSampling sampling, bool tracesDatabases)
     {
-        var without = await RunAsync(sampling, withClickToHandler: false);
+        var without = await RunAsync(sampling, withClickToHandler: false, tracesDatabases);
         await without.App.DisposeAsync();
-        var with = await RunAsync(sampling, withClickToHandler: true);
+        var with = await RunAsync(sampling, withClickToHandler: true, tracesDatabases);
         await using var _ = with.App;
 
         Assert.Equal(without.Exported, with.Exported);
@@ -164,7 +200,16 @@ public class CoexistenceTests
         // The scenario really exercises the app's pipeline.
         if (sampling == AppSampling.Everything) Assert.True(with.Calls.Enrich >= 5 && with.Exported.Count > 0);
         if (sampling == AppSampling.Nothing) Assert.Equal((0, 0, 0), with.Calls);
-        if (sampling == AppSampling.ParentBased) Assert.Equal(3, with.Calls.Enrich);
+        if (sampling == AppSampling.ParentBased && !tracesDatabases) Assert.Equal(3, with.Calls.Enrich);
+        if (sampling == AppSampling.Everything) Assert.Equal(tracesDatabases, with.Exported.Any(s => s.Contains("SqlClient")) && with.Exported.Any(s => s.Contains("EntityFrameworkCore")));
+
+        // And the viewer has every command of the first request once, below the handler, whoever else traces it.
+        if (sampling == AppSampling.Nothing) return;
+        var spans = with.App.Sink.Spans.Where(s => s.TraceId == new string('1', 32)).ToList();
+        var handler = spans.Single(s => (string?)s.Attr("click_to_handler.component") == "handler");
+        Assert.Equal(
+            ["DELETE missing", "Execute", "SELECT sales", "SELECT sales", "SQL", "query"],
+            spans.Where(s => s.ParentSpanId == handler.SpanId && s.Scope != "System.Net.Http").Select(s => s.Name).Order(StringComparer.Ordinal));
     }
 
     [Theory]

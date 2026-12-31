@@ -13,6 +13,7 @@ public class DatabaseCommandsTests
 {
     private const string Before = "Microsoft.Data.SqlClient.WriteCommandBefore";
     private const string After = "Microsoft.Data.SqlClient.WriteCommandAfter";
+    private const string Executing = "Microsoft.EntityFrameworkCore.Database.Command.CommandExecuting";
     private const string Error = "Microsoft.Data.SqlClient.WriteCommandError";
 
     private static readonly DiagnosticListener SqlClient = new("SqlClientDiagnosticListener");
@@ -44,7 +45,7 @@ public class DatabaseCommandsTests
             foreach (var name in new[] { Before, After, Error })
             {
                 SqlClient.Write(name, payload);
-                EntityFramework.Write("Microsoft.EntityFrameworkCore.Database.Command.CommandExecuting", payload);
+                EntityFramework.Write(Executing, payload);
             }
         });
 
@@ -140,6 +141,8 @@ public class DatabaseCommandsTests
     [Fact]
     public async Task Only_the_command_events_are_asked_for()
     {
+        // The SqlClient instrumentation of OpenTelemetry stays subscribed after other tests that use it.
+        var before = (SqlClient.IsEnabled(Before), EntityFramework.IsEnabled(Executing));
         List<string> enabled = [];
         await RunAsync(() => enabled =
         [
@@ -149,7 +152,27 @@ public class DatabaseCommandsTests
         ]);
 
         Assert.Equal([Before, After, Error, "System.Data.SqlClient.WriteCommandBefore", "CommandExecuting", "CommandExecuted", "CommandError", "CommandCanceled"], enabled);
-        Assert.False(SqlClient.IsEnabled(Before)); // the app has stopped
+        Assert.Equal(before, (SqlClient.IsEnabled(Before), EntityFramework.IsEnabled(Executing))); // the app has stopped
+    }
+
+    // The drivers themselves, without a server: a command on a closed connection.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Both_SqlClients_report_a_command_and_its_exception(bool old)
+    {
+        var run = await RunAsync(() =>
+        {
+            using DbConnection connection = old ? new System.Data.SqlClient.SqlConnection() : new Microsoft.Data.SqlClient.SqlConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = "SELECT 1 FROM [Orders]";
+            Assert.Throws<InvalidOperationException>(() => command.ExecuteReader());
+        });
+
+        var call = Assert.Single(run.Calls);
+        Assert.Equal("SELECT Orders", call.Name);
+        Assert.Equal(old ? "System.Data.SqlClient" : "Microsoft.Data.SqlClient", call.Scope);
+        Assert.Equal("System.InvalidOperationException", call.Exception("type"));
     }
 
     [Fact]
@@ -171,7 +194,7 @@ public class DatabaseCommandsTests
         var run = await RunAsync(() =>
         {
             var command = new FakeCommand { CommandText = "SELECT \"a\" FROM \"Orders\"" };
-            EntityFramework.Write("Microsoft.EntityFrameworkCore.Database.Command.CommandExecuting", new { Command = command });
+            EntityFramework.Write(Executing, new { Command = command });
             EntityFramework.Write("Microsoft.EntityFrameworkCore.Database.Command.CommandExecuted", new { Command = command });
         });
 
