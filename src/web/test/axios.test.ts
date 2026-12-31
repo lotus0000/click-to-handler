@@ -108,6 +108,16 @@ describe('Axios', () => {
     expect(named(current.spans(), 'POST /api/lines')).toHaveLength(1)
   })
 
+  it('an address that is no URL reaches Axios untouched', async () => {
+    current = start()
+    const { api, seen } = fakeAxios()
+
+    await trackInteraction('Bad address', ix => api.get('http://[invalid', ix.axiosConfig()))
+
+    expect(seen.map(c => c.url)).toEqual(['http://[invalid'])
+    expect(seen[0].headers.get('traceparent')).toBeFalsy()
+  })
+
   it('a same-origin relative baseURL keeps its path in the span name', async () => {
     current = start()
     const { api } = fakeAxios('/api')

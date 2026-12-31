@@ -126,6 +126,29 @@ describe('heuristic correlation', () => {
     expect(traceparent(current.calls[0])).toContain(client.spanContext().spanId)
   })
 
+  it.each([/^http:\/\/localhost:5001/g, /http:\/\/localhost:5001/y])('a propagateTo pattern with the flags of %s matches every request', async pattern => {
+    current = start({ propagateTo: [pattern] })
+    for (const path of ['/api/a', '/api/b', '/api/c']) {
+      button('<button>Order</button>').click()
+      await fetch(`http://localhost:5001${path}`)
+    }
+
+    expect(current.calls.map(call => traceparent(call) !== null)).toEqual([true, true, true])
+    expect(current.spans().filter(s => s.attributes['click_to_handler.request.origin'])).toHaveLength(0)
+  })
+
+  it('what fetch refuses is refused in the same way after a click: as a rejected promise', async () => {
+    current = start()
+    button('<button>Order</button>').click()
+
+    const badUrl = fetch('http://[invalid')
+    const badHeaders = fetch('/api/orders', { headers: [[]] as unknown as HeadersInit })
+
+    await expect(badUrl).rejects.toBeInstanceOf(TypeError)
+    await expect(badHeaders).rejects.toBeInstanceOf(TypeError)
+    expect(current.fake).toHaveBeenCalledTimes(2)
+  })
+
   it('requests to the collector are never traced, and the original fetch is exposed', async () => {
     current = start()
     button('<button>Order</button>').click()
