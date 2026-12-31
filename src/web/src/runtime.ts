@@ -64,14 +64,18 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
   type XhrMeta = { method: string; url: string; hasTraceparent: boolean; sent: boolean; finish?: (status: number, error?: unknown) => void }
   const xhrMeta = new WeakMap<XMLHttpRequest, XhrMeta>()
 
-  const resolve = (input: RequestInfo | URL) => new URL(input instanceof Request ? input.url : String(input), location.href)
+  /** Undefined for what is no URL. Such a request goes out untouched, so that it fails with the browser's own error. */
+  const resolve = (input: RequestInfo | URL): URL | undefined => {
+    try { return new URL(input instanceof Request ? input.url : String(input), location.href) } catch { return undefined }
+  }
   /**
    * "join": the request gets a traceparent header, so the server's steps join it. "record": it goes to another origin on
    * this computer and is recorded, but sent exactly as the app made it: a new header could make its CORS check fail.
    */
-  const modeOf = (url: URL): 'join' | 'record' | undefined => {
-    if (url.href === collectorUrl) return undefined
-    if (url.origin === location.origin || propagateTo.some(p => (typeof p === 'string' ? url.href.startsWith(p) : p.test(url.href)))) return 'join'
+  const modeOf = (url: URL | undefined): 'join' | 'record' | undefined => {
+    if (!url || url.href === collectorUrl) return undefined
+    // Not p.test(): with the flag g or y it goes on where the last match ended.
+    if (url.origin === location.origin || propagateTo.some(p => (typeof p === 'string' ? url.href.startsWith(p) : url.href.search(p) >= 0))) return 'join'
     return onThisComputer(url) && !isTelemetry(url) ? 'record' : undefined
   }
 
@@ -112,10 +116,15 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
   function heuristicFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const recent = recentPending()
     if (!recent) return original(input, init)
-    const request = input instanceof Request ? input : undefined
-    // Checked here too, so an untraceable request (collector, a site elsewhere) never creates the interaction span.
-    if (headersCarryTrace(init?.headers ?? request?.headers) || !modeOf(resolve(input))) return original(input, init)
-    return tracedFetch(heuristicSpan(recent), 'heuristic', input, init)
+    let parent: Span | undefined
+    try {
+      const request = input instanceof Request ? input : undefined
+      // Checked here too, so an untraceable request (collector, a site elsewhere) never creates the interaction span.
+      if (!headersCarryTrace(init?.headers ?? request?.headers) && modeOf(resolve(input))) parent = heuristicSpan(recent)
+    } catch {
+      // Arguments that cannot be read: fetch refuses them too, with a rejected promise.
+    }
+    return parent ? tracedFetch(parent, 'heuristic', input, init) : original(input, init)
   }
 
   const onClick = (event: Event) => onInteraction(event, 'click')
@@ -152,7 +161,7 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
   async function tracedFetch(parent: Span, correlation: string, input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const url = resolve(input)
     const mode = modeOf(url)
-    if (!mode) return original(input, init)
+    if (!url || !mode) return original(input, init)
     const request = input instanceof Request ? input : undefined
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase()
     const span = startClient(parent, correlation, method, url)
@@ -186,9 +195,9 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
       const handle = config.clickToHandler as Handle | undefined
       const recent = handle ? null : recentPending()
       if (!handle && !recent) return config
-      const url = axiosUrl(config)
+      const url = resolve(axiosUrl(config))
       const mode = modeOf(url)
-      if (!mode || (!handle && axiosCarriesTrace(config.headers))) return config
+      if (!url || !mode || (!handle && axiosCarriesTrace(config.headers))) return config
       // Axios sends through XMLHttpRequest or fetch: without a header to recognise, the request would be recorded there again.
       if (mode === 'record' && !handle) return config
       const parent = handle ? handle.span : heuristicSpan(recent!)
@@ -246,14 +255,9 @@ export function initClickToHandler(options: ClickToHandlerOptions): ClickToHandl
     if (meta?.sent) return pass()
     if (meta) meta.sent = true
     if (!recent || !meta) return pass()
-    let url: URL
-    try {
-      url = new URL(meta.url, location.href)
-    } catch {
-      return pass()
-    }
+    const url = resolve(meta.url)
     const mode = modeOf(url)
-    if (meta.hasTraceparent || !mode) return pass()
+    if (meta.hasTraceparent || !url || !mode) return pass()
     const span = startClient(heuristicSpan(recent), 'heuristic', meta.method, url)
     const carrier = mode === 'join' ? traceHeaders(span) : {}
     const listeners = new AbortController()
@@ -341,29 +345,31 @@ function withTraceHeaders(headers: HeadersInit | undefined, request: Request | u
     for (const [key, value] of Object.entries(carrier)) copy.set(key, value)
     return copy
   }
-  if (Array.isArray(headers)) return [...headers, ...Object.entries(carrier)]
+  if (yieldsPairs(headers)) return [...headers, ...Object.entries(carrier)]
   return { ...headers, ...carrier }
 }
 
+/** An array, but also a Map or the Headers of another window: fetch takes them all. */
+function yieldsPairs(headers: HeadersInit): headers is [string, string][] {
+  return Symbol.iterator in headers
+}
+
 /** The URL Axios will request: it joins baseURL and url as strings (combineURLs), not as WHATWG URL resolution. */
-function axiosUrl(config: AxiosLikeConfig): URL {
+function axiosUrl(config: AxiosLikeConfig): string {
   const url = config.url ?? ''
   const absolute = /^([a-z][a-z\d+\-.]*:)?\/\//i.test(url)
-  const full = config.baseURL && (!absolute || config.allowAbsoluteUrls === false)
+  return config.baseURL && (!absolute || config.allowAbsoluteUrls === false)
     ? (url ? `${config.baseURL.replace(/\/?\/$/, '')}/${url.replace(/^\/+/, '')}` : config.baseURL)
     : url
-  return new URL(full, location.href)
 }
 
 function headersCarryTrace(headers: HeadersInit | undefined): boolean {
   if (!headers) return false
   if (headers instanceof Headers) return headers.has('traceparent')
-  if (Array.isArray(headers)) {
-    for (let i = 0; i < headers.length; i++) if (headers[i][0].toLowerCase() === 'traceparent') return true
-    return false
-  }
-  for (const key in headers) if (key.toLowerCase() === 'traceparent') return true
-  return false
+  // A generator can be read only once, and that belongs to fetch: leave such a request alone.
+  if (yieldsPairs(headers) && (headers[Symbol.iterator]() as unknown) === headers) return true
+  const names = yieldsPairs(headers) ? Array.from(headers, pair => pair[0]) : Object.keys(headers)
+  return names.some(name => String(name).toLowerCase() === 'traceparent')
 }
 
 function axiosCarriesTrace(headers: unknown): boolean {

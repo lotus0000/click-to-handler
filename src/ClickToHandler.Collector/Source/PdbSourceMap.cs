@@ -18,6 +18,10 @@ public sealed record SourceLocation(
     public string? MethodName { get; init; }
 
     public static SourceLocation Refused(string reason) => new(false, reason, null, null, 0, 0, 0, [], null, false, null);
+
+    /// <summary>For an old trace, and for an app that was not restarted after a build.</summary>
+    internal static readonly SourceLocation FromOlderBuild = Refused(
+        "This comes from an older build than the one on disk, so line numbers may be wrong. Restart the app if it still runs that build, and repeat the request.");
 }
 
 /// <summary>
@@ -119,7 +123,7 @@ public sealed class PdbSourceMap(IReadOnlyList<string> roots) : IDisposable
         if (!System.IO.File.Exists(assemblyPath)) return (SourceLocation.Refused("The assembly file no longer exists."), null);
         var loaded = Load(assemblyPath);
         if (loaded is null) return (SourceLocation.Refused("No Portable PDB matches this assembly (none found, or its PDB id differs)."), null);
-        if (loaded.Mvid != mvid) return (SourceLocation.Refused("The assembly was rebuilt after this span was recorded (MVID differs). Repeat the request."), null);
+        if (loaded.Mvid != mvid) return (SourceLocation.FromOlderBuild, null);
         if (MetadataTokens.EntityHandle(token) is not { Kind: HandleKind.MethodDefinition } entity)
             return (SourceLocation.Refused("The token is not a method definition."), null);
         var method = (MethodDefinitionHandle)entity;

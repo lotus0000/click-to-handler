@@ -66,8 +66,15 @@ internal sealed class ClickToHandlerTracing(
                 SpanSerializer.Kv("click_to_handler.app_has_tracing", AppHasTracing),
                 // Tells the viewer whether what it sees is limited by the app's own sampler.
                 SpanSerializer.Kv("click_to_handler.sampling", appDecides ? "app" : "click-to-handler"),
+                // With these the viewer can tell that the files on disk are newer than what this app runs.
+                SpanSerializer.Kv("click_to_handler.app.started", DateTime.UtcNow.ToString("O")),
             },
         };
+        if (AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => !a.IsDynamic && a.GetName().Name == environment.ApplicationName) is { Location.Length: > 0 } app)
+        {
+            resource.Attributes.Add(SpanSerializer.Kv("click_to_handler.app.assembly_path", app.Location));
+            resource.Attributes.Add(SpanSerializer.Kv("click_to_handler.app.mvid", app.ManifestModule.ModuleVersionId.ToString()));
+        }
         var processor = new ClickToHandlerExportProcessor(serializer, sink, resource, runtime.Options.QueueCapacity, runtime.Options.BatchDelay, logger);
         Processor = processor;
         runtime.ExportStepsTo(processor);
