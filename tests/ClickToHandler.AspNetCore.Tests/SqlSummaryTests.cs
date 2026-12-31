@@ -51,6 +51,19 @@ public class SqlSummaryTests
         Assert.Equal("SELECT products", SqlSummary.Summarize("SELECT name FROM products WHERE sku = $1 AND id = $2"));
 
     [Theory]
+    [InlineData("SELECT sum(total) FROM orders WHERE day BETWEEN @from AND @to", "SELECT orders")]
+    [InlineData("SELECT sum(total) FROM orders WHERE day BETWEEN :from AND :to", "SELECT orders")]
+    [InlineData("SELECT id FROM orders WHERE day>=@from ORDER BY id", "SELECT orders")]
+    [InlineData("INSERT INTO moves (origin, target) VALUES (@from, @into)", "INSERT moves")]
+    [InlineData("SELECT id FROM (SELECT @from AS day) d JOIN orders o ON true", "SELECT orders")]
+    [InlineData("SELECT id FROM orders WHERE (@update IS NULL OR note = @update)", "SELECT orders")]
+    [InlineData("SELECT id FROM orders WHERE note = @1st AND day = @period.from", "SELECT orders")]
+    [InlineData("SELECT day::date FROM orders WHERE tags @> :tags AND note @@to_tsquery(:join)", "SELECT orders")]
+    [InlineData("SELECT days[1:2] FROM orders", "SELECT orders")]
+    public void A_parameter_with_the_name_of_a_keyword_is_not_read_as_one(string sql, string expected) =>
+        Assert.Equal(expected, SqlSummary.Summarize(sql));
+
+    [Theory]
     [InlineData("SELECT \"valid from \" , 'alice@example.com' AS \"email\" FROM users", "SELECT users")]
     [InlineData("UPDATE users SET \"last update \" = 'hunter2' WHERE \"id\" = 1", "UPDATE users")]
     [InlineData("SELECT \"valid from \" /* hunter2 */ , \"id\" FROM users", "SELECT users")]

@@ -164,6 +164,15 @@ internal static partial class SqlSummary
 
             if (c == '$') return ReadDollar(sql, ref pos, out text);
 
+            // Npgsql reports "@from" and ":from" as the app wrote them. "::" is a cast, "@@" an operator.
+            if (c is '@' or ':' && pos + 1 < len && IsParameterName(sql[pos + 1]) && (pos == 0 || sql[pos - 1] != c))
+            {
+                var start = pos++;
+                while (pos < len && IsParameterName(sql[pos])) pos++;
+                text = sql[start..pos];
+                return TokenKind.Other;
+            }
+
             text = sql.Slice(pos++, 1);
             return TokenKind.Other;
         }
@@ -335,4 +344,5 @@ internal static partial class SqlSummary
     private static bool IsAsciiDigit(char c) => (uint)(c - '0') <= 9;
     private static bool IsIdentStart(char c) => (uint)(c - 'A') <= 25 || (uint)(c - 'a') <= 25 || c == '_' || c > 127;
     private static bool IsIdentContinue(char c) => IsIdentStart(c) || IsAsciiDigit(c) || c == '$';
+    private static bool IsParameterName(char c) => IsIdentStart(c) || IsAsciiDigit(c) || c == '.';
 }
