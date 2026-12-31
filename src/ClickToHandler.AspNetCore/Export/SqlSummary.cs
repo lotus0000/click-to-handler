@@ -6,7 +6,7 @@ namespace ClickToHandler.AspNetCore.Export;
 /// Reduces PostgreSQL SQL to its operation and table names; literals, comments, parameters and columns never survive.
 /// Tokenizes per PostgreSQL chapter 4.1 and fails closed (operation only) on unreadable constructs.
 /// </summary>
-internal static class SqlSummary
+internal static partial class SqlSummary
 {
     private enum TokenKind { End, Word, Quoted, Other, Unreadable }
 
