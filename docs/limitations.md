@@ -37,11 +37,11 @@ What click-to-handler leaves out by design, and the known small problems you mig
 - **Clicks on non-interactive elements (such as `<tr onClick>` or `<div onClick>`) neither start nor clear a link by timing.** A request triggered within `windowMs` of an earlier button click attaches to that earlier button; add `data-click-to-handler="..."` to the element or use `trackInteraction`.
 - **On a form submit with a submitter button, the form's own `data-click-to-handler`, `name`, and `id` are ignored.** Put `data-click-to-handler` or `aria-label` on the submit button instead.
 - **Relative URLs resolve against `location.href`, not `document.baseURI`.** In apps that use `<base href>`, pass absolute paths or configure `propagateTo` against the resolved URLs.
-- **Passing a malformed URL to `fetch` right after a click can throw synchronously instead of returning a rejected promise.** Fix the URL; native `fetch` runs untouched outside the click window.
 
 ### Reading a trace
 
 - **An exception thrown after a response has started (for example during streaming) still marks the server span with status 500.** Check the exception event and the browser request span for the status the client actually received.
+- **A stack trace in the message of an inner exception is read as part of that exception.** Some libraries put the answer of another server there. If it names files in your source folder, they are listed too; the full message is shown with the exception.
 - **After restarting the viewer, traces from the previous run stay in the activity list until you refresh.** Reload the viewer tab after restarting `click-to-handler`.
 - **The error banner clears only after a successful list reload, and a failed trace load leaves "Loading trace…" visible.** Reload the viewer page to clear the stale state.
 - **Switching away from an evicted trace briefly flashes the eviction message.** Wait a moment or click the target trace again.
@@ -53,7 +53,7 @@ What click-to-handler leaves out by design, and the known small problems you mig
 - **On macOS case-insensitive APFS volumes, source-root matching is still case-sensitive.** A casing mismatch between the PDB path and `--source-root` is rejected as outside the roots; pass `--source-root` with the exact on-disk folder casing.
 - **Deterministic builds with `PathMap` (such as `/_/…`) are refused as "outside the configured source roots".** Turn off `Deterministic` or `PathMap` in Debug builds so PDBs keep local file paths.
 - **On Windows, `.cmd` and `.bat` editor launchers (such as `code.cmd`) are refused when a source path contains `& | < > ^ % " !` or a newline.** Pass an `.exe` launcher with `--editor-command` (for example `Code.exe` or `rider64.exe`), or use "Copy path:line".
-- **A file from a class library without a PDB file beside its DLL (for example with an embedded PDB) is checked by its date only.** If you edited it and did not rebuild before the exception, the marked line can be wrong; rebuild and repeat the request.
+- **A file from a class library without a PDB file beside its DLL (for example with an embedded PDB) is checked by its date only.** If you edited it after the last build and then started the app without building, the marked line can be wrong; rebuild, restart the app and repeat the request.
 - **The blue executable-line dots in the source gutter have no hover tooltip.** Monaco's hover module is not bundled to keep the viewer small; each dot marks a line with PDB sequence points.
 
 ### Running the sample
