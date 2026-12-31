@@ -126,6 +126,56 @@ describe('heuristic correlation', () => {
     expect(traceparent(current.calls[0])).toContain(client.spanContext().spanId)
   })
 
+  it.each([/^http:\/\/localhost:5001/g, /http:\/\/localhost:5001/y])('a propagateTo pattern with the flags of %s matches every request', async pattern => {
+    current = start({ propagateTo: [pattern] })
+    for (const path of ['/api/a', '/api/b', '/api/c']) {
+      button('<button>Order</button>').click()
+      await fetch(`http://localhost:5001${path}`)
+    }
+
+    expect(current.calls.map(call => traceparent(call) !== null)).toEqual([true, true, true])
+    expect(current.spans().filter(s => s.attributes['click_to_handler.request.origin'])).toHaveLength(0)
+  })
+
+  it('what fetch refuses is refused in the same way after a click: as a rejected promise', async () => {
+    current = start()
+    button('<button>Order</button>').click()
+
+    const refused = [
+      fetch('http://[invalid'),
+      fetch('/api/orders', { headers: [[]] as unknown as HeadersInit }),
+      fetch('/api/orders', { headers: [[Object.create(null), '1']] as unknown as HeadersInit }),
+    ]
+
+    for (const answer of refused) await expect(answer).rejects.toBeInstanceOf(TypeError)
+    expect(current.fake).toHaveBeenCalledTimes(3)
+  })
+
+  // fetch takes headers from everything that yields pairs, also from the Headers of another window or a polyfill.
+  it.each([
+    ['a Map', () => new Map([['x-app', '1']])],
+    ['an object that yields pairs', () => ({ *[Symbol.iterator]() { yield ['x-app', '1'] } })],
+    ['a generator, which can be read once', () => (function* () { yield ['x-app', '1'] })()],
+  ])('headers in %s arrive', async (_, headers) => {
+    current = start()
+    button('<button>Order</button>').click()
+
+    await fetch('/api/orders', { headers: headers() as unknown as HeadersInit })
+
+    expect(current.calls[0].headers.get('x-app')).toBe('1')
+  })
+
+  it('a traceparent in a Map is recognised', async () => {
+    current = start()
+    button('<button>Order</button>').click()
+    const existing = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+
+    await fetch('/api/orders', { headers: new Map([['Traceparent', existing]]) as unknown as HeadersInit })
+
+    expect(traceparent(current.calls[0])).toBe(existing)
+    expect(current.spans()).toHaveLength(0)
+  })
+
   it('requests to the collector are never traced, and the original fetch is exposed', async () => {
     current = start()
     button('<button>Order</button>').click()

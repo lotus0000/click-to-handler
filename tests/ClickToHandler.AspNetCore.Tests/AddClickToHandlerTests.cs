@@ -55,6 +55,12 @@ public class AddClickToHandlerTests
         Assert.Equal(200L, server.Attr("http.response.status_code"));
         Assert.Equal("ClickToHandler.AspNetCore.Tests", server.Resource.Attributes.Single(a => a.Key == "service.name").Value.StringValue);
         Assert.False(server.Resource.Attributes.Single(a => a.Key == "click_to_handler.app_has_tracing").Value.BoolValue);
+        // Which build of the app this is, and since when it runs.
+        var assembly = typeof(AddClickToHandlerTests).Assembly;
+        Assert.Equal(assembly.Location, server.Resource.Attributes.Single(a => a.Key == "click_to_handler.app.assembly_path").Value.StringValue);
+        Assert.Equal(assembly.ManifestModule.ModuleVersionId.ToString(), server.Resource.Attributes.Single(a => a.Key == "click_to_handler.app.mvid").Value.StringValue);
+        var started = DateTimeOffset.Parse(server.Resource.Attributes.Single(a => a.Key == "click_to_handler.app.started").Value.StringValue, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.InRange(started, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow);
     }
 
     [Fact]

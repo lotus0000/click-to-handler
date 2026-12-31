@@ -152,4 +152,55 @@ public class HandlerSpanTests
         Assert.Equal("400 ", answer);
         Assert.Empty(steps);
     }
+
+    public sealed record Item(string? Name);
+
+    public static TheoryData<string, string, int> BadBodies => new()
+    {
+        // endpoint, content type of the body, answer without click-to-handler
+        { "/json", "text/plain", 415 },
+        { "/json-optional", "text/plain", 415 },
+        { "/json-and-query", "text/plain", 415 },
+        { "/json", "application/json", 400 },
+        { "/form", "application/json", 415 },
+        { "/form-optional", "application/json", 415 },
+        { "/file", "application/json", 415 },
+        { "/files-optional", "application/json", 415 },
+        { "/form", "multipart/form-data", 400 },
+        { "/json-as-text", "text/plain", 415 }, // the router lets it pass, the binding refuses it
+    };
+
+    [Theory]
+    [MemberData(nameof(BadBodies))]
+    public async Task A_body_that_cannot_be_bound_does_not_reach_the_handler(string path, string contentType, int status)
+    {
+        var ran = 0;
+        async Task<(int Status, string Body)> SendAsync(bool withClickToHandler)
+        {
+            await using var app = await TestApp.StartAsync(
+                a =>
+                {
+                    a.MapPost("/json", (Item item) => { ran++; return item?.Name; }).WithClickToHandlerSpan();
+                    a.MapPost("/json-optional", (Item? item) => { ran++; return item?.Name; }).WithClickToHandlerSpan();
+                    a.MapPost("/json-and-query", (Item? item, int? id) => { ran++; return item?.Name; }).WithClickToHandlerSpan();
+                    a.MapPost("/form", ([FromForm] string name) => { ran++; return name; }).DisableAntiforgery().WithClickToHandlerSpan();
+                    a.MapPost("/form-optional", ([FromForm] string? name) => { ran++; return name; }).DisableAntiforgery().WithClickToHandlerSpan();
+                    a.MapPost("/file", (IFormFile file) => { ran++; return file?.Name; }).DisableAntiforgery().WithClickToHandlerSpan();
+                    a.MapPost("/files-optional", (IFormFileCollection? files) => { ran++; return files?.Count; }).DisableAntiforgery().WithClickToHandlerSpan();
+                    a.MapPost("/json-as-text", (Item? item) => { ran++; return item?.Name; }).Accepts<Item>("text/plain").WithClickToHandlerSpan();
+                },
+                b => b.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = false), addClickToHandler: withClickToHandler);
+            using var content = new StringContent("{ not json");
+            content.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.Parse(contentType);
+            using var response = await app.Client.PostAsync(path, content);
+            return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
+        }
+
+        var without = await SendAsync(false);
+        var with = await SendAsync(true);
+
+        Assert.Equal((status, 0), (without.Status, ran));
+        Assert.Equal(without, with);
+        Assert.Equal(0, ran);
+    }
 }

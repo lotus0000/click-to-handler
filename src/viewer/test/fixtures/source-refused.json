@@ -1,7 +1,7 @@
 {
   "location": {
     "found": false,
-    "reason": "The assembly was rebuilt after this span was recorded (MVID differs). Repeat the request.",
+    "reason": "This comes from an older build than the one on disk, so line numbers may be wrong. Restart the app if it still runs that build, and repeat the request.",
     "file": null,
     "relativePath": null,
     "displayStart": 0,
