@@ -1,3 +1,4 @@
+using System.Globalization;
 using ClickToHandler.Collector.Analysis;
 using ClickToHandler.Collector.Store;
 
@@ -48,36 +49,51 @@ internal sealed class SourceLookup(PdbSourceMap map, TraceStore store)
             return Refuse("The source file could not be read.");
         }
 
-        var build = CheckBuild(spans, found.File, bytes, written, DateTime.UnixEpoch.AddTicks((long)(recorded.TimeUnixNano / 100)));
-        if (build == BuildState.Rebuilt) return Refuse("The assembly was rebuilt after this exception was recorded, so line numbers may be wrong. Repeat the request.");
+        var build = CheckBuild(spans, span, found.File, bytes, written, DateTime.UnixEpoch.AddTicks((long)(recorded.TimeUnixNano / 100)));
+        if (build == BuildState.Rebuilt) return (SourceLocation.FromOlderBuild, null);
         using var reader = new StreamReader(new MemoryStream(bytes));
         var text = reader.ReadToEnd();
         if (build == BuildState.Edited || found.Line > text.Count(c => c == '\n') + 1)
             return Refuse("The source file changed after the build, so line numbers may be wrong. Rebuild and repeat the request.");
-        return (new(true, null, found.File, relative, found.Line, found.Line, found.Line, [], "frame", false, "stack trace"), text);
+        // The path that was checked, not the recorded one: for the system ".." behind a link leads somewhere else.
+        return (new(true, null, Path.GetFullPath(found.File), relative, found.Line, found.Line, found.Line, [], "frame", false, "stack trace"), text);
     }
 
     private enum BuildState { Same, Edited, Rebuilt }
 
     /// <summary>
     /// Whether the file is still what the app that threw was built from. The build knows the file's checksum: first the
-    /// assemblies of the recorded steps, then the ones beside them (the app's class libraries). Only when none knows the
+    /// assemblies that the trace names, then the ones beside them (the app's class libraries). Only when none knows the
     /// file do the times decide.
     /// </summary>
-    private BuildState CheckBuild(IReadOnlyList<SpanRecord> spans, string file, byte[] bytes, DateTime written, DateTime thrown)
+    private BuildState CheckBuild(IReadOnlyList<SpanRecord> spans, SpanRecord thrower, string file, byte[] bytes, DateTime written, DateTime thrown)
     {
-        var steps = spans.Select(TraceAnalyzer.CodeOf).OfType<CodeRef>().DistinctBy(c => c.Assembly).ToList();
-        foreach (var step in steps)
-            if (map.BuildOf(step.Assembly, file, bytes) is { } build)
-                return !Guid.TryParse(step.Mvid, out var mvid) || build.Mvid != mvid ? BuildState.Rebuilt : build.Same ? BuildState.Same : BuildState.Edited;
-
-        // No step recorded the identity of these, so a later build shows only in the time of the file.
-        foreach (var (assembly, builtAt) in Neighbours(steps.Select(s => s.Assembly)))
+        var named = spans.OrderBy(s => s.Service != thrower.Service).SelectMany(AssembliesOf).DistinctBy(a => a.Path).ToList();
+        foreach (var (assembly, recorded) in named)
             if (map.BuildOf(assembly, file, bytes) is { } build)
-                return builtAt > thrown ? BuildState.Rebuilt : build.Same ? BuildState.Same : BuildState.Edited;
+                return !Guid.TryParse(recorded, out var mvid) || build.Mvid != mvid ? BuildState.Rebuilt : build.Same ? BuildState.Same : BuildState.Edited;
 
-        return written > thrown ? BuildState.Edited : BuildState.Same;
+        // The trace has no identity of these, so another build shows only in the time: a running app keeps what it loaded.
+        var loaded = StartOf(thrower) ?? thrown;
+        foreach (var (assembly, builtAt) in Neighbours(named.Select(a => a.Path)))
+            if (map.BuildOf(assembly, file, bytes) is { } build)
+                return builtAt > loaded ? BuildState.Rebuilt : build.Same ? BuildState.Same : BuildState.Edited;
+
+        return written > loaded ? BuildState.Edited : BuildState.Same;
     }
+
+    /// <summary>The assembly of the step's method, and the one of the app itself, which is there even when no step is.</summary>
+    private static IEnumerable<(string Path, string? Mvid)> AssembliesOf(SpanRecord span)
+    {
+        if (TraceAnalyzer.CodeOf(span) is { } code) yield return (code.Assembly, code.Mvid);
+        if (span.Resource.GetValueOrDefault("click_to_handler.app.assembly_path") is string app)
+            yield return (app, span.Resource.GetValueOrDefault("click_to_handler.app.mvid") as string);
+    }
+
+    /// <summary>Null when something else than our package recorded the span.</summary>
+    private static DateTime? StartOf(SpanRecord span) =>
+        DateTime.TryParse(span.Resource.GetValueOrDefault("click_to_handler.app.started") as string, CultureInfo.InvariantCulture,
+            DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var started) ? started : null;
 
     /// <summary>The assemblies with a PDB beside them in the same folders, the newest first: a renamed project leaves its old one behind.</summary>
     private List<(string Path, DateTime BuiltAt)> Neighbours(IEnumerable<string> assemblies)

@@ -1,6 +1,10 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Runtime.Versioning;
 using System.Text.Json;
+using ClickToHandler.Collector.Analysis;
+using ClickToHandler.Collector.Store;
 using ClickToHandler.Collector.Tests.Support;
 using OpenTelemetry.Proto.Trace.V1;
 using SpanKind = OpenTelemetry.Proto.Trace.V1.Span.Types.SpanKind;
@@ -39,7 +43,10 @@ public sealed class StackFrameTests : IDisposable
 
     private static string Frame(string method, string file, int line) => $"   at {method} in {file}:line {line}\n";
 
-    private async Task<CollectorHost> StartAsync(string stack, bool withHandler = false, bool onServer = false, string function = "Fixture.Orders.LoadAsync", int? token = null, params string[] extra)
+    /// <param name="started">When the app started, as the package reports it together with the app's assembly; null for an older package.</param>
+    /// <param name="onlyServer">The request ended before it reached an endpoint, so no step names an assembly.</param>
+    private async Task<CollectorHost> StartAsync(string stack, bool withHandler = false, bool onServer = false, string function = "Fixture.Orders.LoadAsync", int? token = null,
+        DateTime? started = null, bool onlyServer = false, params string[] extra)
     {
         var host = await CollectorHost.StartAsync([$"--source-root={_root}", .. extra]);
         (string, object)[] code =
@@ -50,7 +57,7 @@ public sealed class StackFrameTests : IDisposable
         var server = TestOtlp.Span(Trace, TestOtlp.SpanId(1), null, "GET /x", SpanKind.Server, 0, 30, ("http.request.method", "GET"), ("http.route", "/x"), ("http.response.status_code", 500));
         var endpoint = TestOtlp.Span(Trace, Endpoint, TestOtlp.SpanId(1), "endpoint HTTP: GET /x", SpanKind.Internal, 1, 29,
             [("click_to_handler.component", "endpoint"), ("click_to_handler.code.evidence", "routing"), .. code]);
-        (onServer ? server : endpoint).Events.Add(new Span.Types.Event
+        (onServer || onlyServer ? server : endpoint).Events.Add(new Span.Types.Event
         {
             Name = "exception",
             TimeUnixNano = TestOtlp.Epoch,
@@ -60,8 +67,12 @@ public sealed class StackFrameTests : IDisposable
         if (withHandler)
             own.Add(TestOtlp.Span(Trace, TestOtlp.SpanId(3), Endpoint, "handler Orders.LoadAsync", SpanKind.Internal, 2, 28,
                 [("click_to_handler.component", "handler"), ("click_to_handler.code.evidence", "executed"), .. code]));
-        await TestOtlp.PostAsync(host.Client, TestOtlp.Request("api", "Microsoft.AspNetCore", [server]));
-        await TestOtlp.PostAsync(host.Client, TestOtlp.Request("api", "ClickToHandler.Components", own));
+        (string, object)[] app = started is not { } time ? [] :
+        [
+            ("click_to_handler.app.assembly_path", _fixture.DllPath), ("click_to_handler.app.mvid", _fixture.Mvid.ToString()), ("click_to_handler.app.started", time.ToString("O")),
+        ];
+        await TestOtlp.PostAsync(host.Client, TestOtlp.Request("api", "Microsoft.AspNetCore", [server], app));
+        if (!onlyServer) await TestOtlp.PostAsync(host.Client, TestOtlp.Request("api", "ClickToHandler.Components", own, app));
         return host;
     }
 
@@ -202,7 +213,66 @@ public sealed class StackFrameTests : IDisposable
 
         // Rebuilt after the exception: the file fits the new build, the recorded line belongs to the old one.
         FixtureAssembly.Build(Path.GetDirectoryName(_fixture.DllPath)!, "// one more line\n" + text, assemblyName: "Domain", sourcePathOverride: source);
-        await RefusedAsync(host, "rebuilt after this exception was recorded");
+        await RefusedAsync(host, "an older build than the one on disk");
+    }
+
+    // The exception is recorded at TestOtlp.Epoch; these apps started an hour earlier.
+    private static readonly DateTime Thrown = DateTime.UnixEpoch.AddTicks((long)(TestOtlp.Epoch / 100));
+    private static readonly DateTime Started = Thrown.AddHours(-1);
+
+    [Fact]
+    public async Task A_class_library_that_was_rebuilt_while_the_app_ran_is_refused()
+    {
+        var domain = Directory.CreateDirectory(Path.Combine(_root, "domain")).FullName;
+        var text = FixtureAssembly.FixtureText.Replace("\r\n", "\n");
+        var source = Write(domain, "OrderService.cs", text);
+        var output = Path.GetDirectoryName(_fixture.DllPath)!;
+        void Build(string sourceText, DateTime at)
+        {
+            Write(domain, "OrderService.cs", sourceText);
+            File.SetLastWriteTimeUtc(FixtureAssembly.Build(output, sourceText, assemblyName: "Domain", sourcePathOverride: source).DllPath, at);
+        }
+
+        Build(text, Started.AddMinutes(-1));
+        await using var host = await StartAsync(Frame("Fixture.Orders.Count(String a)", source, 11), started: Started);
+        Assert.True((await FrameAsync(host)).GetProperty("location").GetProperty("found").GetBoolean());
+
+        // The app still ran the build from before it started, so its line numbers do not fit this file.
+        Build("// one more line\n" + text, Started.AddMinutes(30));
+        await RefusedAsync(host, "an older build than the one on disk");
+    }
+
+    [Fact]
+    public async Task Without_a_step_the_app_itself_tells_which_build_threw()
+    {
+        var line = Frame("Fixture.Orders.LoadAsync(Int32 id)", _fixture.SourcePath, 15);
+        var server = TestOtlp.SpanId(1);
+        await using var host = await StartAsync(line, started: Started, onlyServer: true);
+        // Newer than the exception, but exactly what the assembly was built from.
+        Assert.True((await FrameAsync(host, span: server)).GetProperty("location").GetProperty("found").GetBoolean());
+
+        // Edited before the exception and not rebuilt.
+        File.AppendAllText(_fixture.SourcePath, "// more");
+        File.SetLastWriteTimeUtc(_fixture.SourcePath, Thrown.AddMinutes(-1));
+        await RefusedAsync(host, "changed after the build", span: server);
+
+        // Rebuilt before the exception, and the app not restarted.
+        var rebuilt = FixtureAssembly.Build(Path.GetDirectoryName(_fixture.DllPath)!, File.ReadAllText(_fixture.SourcePath));
+        File.SetLastWriteTimeUtc(rebuilt.DllPath, Thrown.AddMinutes(-1));
+        await RefusedAsync(host, "an older build than the one on disk", span: server);
+    }
+
+    [Theory]
+    [InlineData(-1, true)]
+    [InlineData(30, false)]
+    public async Task A_file_that_no_build_knows_has_to_be_older_than_the_running_app(int minutes, bool shown)
+    {
+        var file = Write(Path.Combine(_root, "app"), "Unknown.cs");
+        File.SetLastWriteTimeUtc(file, Started.AddMinutes(minutes));
+        await using var host = await StartAsync(Frame("A.B()", file, 1), started: Started);
+
+        if (shown) Assert.True((await FrameAsync(host)).GetProperty("location").GetProperty("found").GetBoolean());
+        else await RefusedAsync(host, "changed after the build");
     }
 
     [Fact]
@@ -211,19 +281,38 @@ public sealed class StackFrameTests : IDisposable
         await using var host = await StartAsync(Frame("Fixture.Orders.LoadAsync(Int32 id)", _fixture.SourcePath, 15));
         FixtureAssembly.Build(Path.GetDirectoryName(_fixture.DllPath)!, "// one more line\n" + FixtureAssembly.FixtureText);
 
-        await RefusedAsync(host, "rebuilt after this exception was recorded");
+        await RefusedAsync(host, "an older build than the one on disk");
     }
 
     [Fact]
     public async Task The_editor_opens_the_line_of_the_frame()
     {
         if (OperatingSystem.IsWindows()) return;
+        var stock = Write(Path.Combine(_root, "app"), "Stock.cs");
+
+        Assert.Equal(["-r", "-g", $"{stock}:2"], await EditorArgumentsAsync(Frame("A.B()", stock, 2)));
+    }
+
+    [Fact]
+    public async Task The_editor_gets_the_path_that_was_checked()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        // The system follows the link before "..", so for it "linked/../Stock.cs" lies outside the roots.
+        Directory.CreateSymbolicLink(Path.Combine(_root, "app", "linked"), Directory.CreateDirectory(Path.Combine(_outside, "nested")).FullName);
+        Write(_outside, "Stock.cs");
+        var stock = Write(Path.Combine(_root, "app"), "Stock.cs");
+
+        Assert.Equal(["-r", "-g", $"{stock}:2"], await EditorArgumentsAsync(Frame("A.B()", Path.Combine(_root, "app", "linked", "..", "Stock.cs"), 2)));
+    }
+
+    [UnsupportedOSPlatform("windows")]
+    private async Task<string[]> EditorArgumentsAsync(string stack)
+    {
         var args = Path.Combine(_root, "args.txt");
         var editor = Path.Combine(_root, "editor.sh");
         File.WriteAllText(editor, $"#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done > '{args}'\n");
         File.SetUnixFileMode(editor, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var stock = Write(Path.Combine(_root, "app"), "Stock.cs");
-        await using var host = await StartAsync(Frame("A.B()", stock, 2), extra: $"--editor-command={editor}");
+        await using var host = await StartAsync(stack, extra: $"--editor-command={editor}");
         var body = JsonContent.Create(new { trace = Trace, span = Endpoint, exception = 0, frame = 0 });
 
         using var without = await host.Client.PostAsync("api/open/frame", body);
@@ -232,7 +321,7 @@ public sealed class StackFrameTests : IDisposable
         using var response = await host.Client.PostAsync("api/open/frame", JsonContent.Create(new { trace = Trace, span = Endpoint, exception = 0, frame = 0 }));
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(["-r", "-g", $"{stock}:2"], File.ReadAllLines(args));
+        return File.ReadAllLines(args);
     }
 
     [Theory]
@@ -272,5 +361,45 @@ public sealed class StackFrameTests : IDisposable
         var text = await host.Client.GetStringAsync($"api/agent/traces/{Trace}");
         Assert.Contains($"handler Fixture.cs:{line}", text);
         Assert.DoesNotContain("(lambda)", text);
+    }
+
+    private static SpanEventRecord Recorded(Exception e) => new("exception", 0, new Dictionary<string, object?>
+    {
+        ["exception.type"] = e.GetType().ToString(), ["exception.message"] = e.Message, ["exception.stacktrace"] = e.ToString(),
+    });
+
+    private static IEnumerable<string> Shown(Exception e) =>
+        StackFrames.Own(Recorded(e), file => Path.GetFileName(file)).Select(f => $"{f.Function}{(f.Thrown ? " threw" : "")}");
+
+    private static T Caught<T>(Action action) where T : Exception
+    {
+        try { action(); }
+        catch (T e) { return e; }
+        throw new UnreachableException();
+    }
+
+    private static void Save() => throw new TimeoutException("no answer");
+    private static void Reserve() => throw new ArgumentException("no such product");
+    private static void Order()
+    {
+        try { Save(); }
+        catch (TimeoutException e) { throw new InvalidOperationException("Not ordered", e); }
+    }
+
+    [Fact]
+    public void A_method_that_wraps_an_exception_is_shown_at_both_lines()
+    {
+        var frames = Shown(Caught<InvalidOperationException>(Order)).ToList();
+
+        Assert.Equal(["StackFrameTests.Save threw", "StackFrameTests.Order", "StackFrameTests.Order threw"], frames.Take(3));
+    }
+
+    [Fact]
+    public void Every_exception_of_an_aggregate_is_read()
+    {
+        var all = new AggregateException(Caught<TimeoutException>(Save), Caught<ArgumentException>(Reserve), new FormatException("never thrown"));
+
+        Assert.Equal(["StackFrameTests.Save threw", "StackFrameTests.Caught[T]", "StackFrameTests.Reserve threw", "StackFrameTests.Caught[T]"], Shown(all));
+        Assert.Equal(["no answer", "no such product", "never thrown"], StackFrames.Causes(Recorded(all)).Select(c => c.Message));
     }
 }

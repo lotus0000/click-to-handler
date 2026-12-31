@@ -39,14 +39,13 @@ internal static partial class StackFrames
         var frames = new List<StackFrame>();
         string? previous = null;
         var first = true;
-        foreach (var raw in Body(exception).Split('\n'))
+        foreach (var line in Lines(exception))
         {
             if (frames.Count == max) break;
-            var line = raw.TrimEnd('\r');
             if (!AnyFrameLine().IsMatch(line))
             {
-                // A cause and the exception around it each begin with the frame that threw them.
-                if (CauseLine().IsMatch(line) || line.Contains("--- End of inner exception", StringComparison.Ordinal)) first = true;
+                // A cause and the exception around it each begin with the frame that threw them. One method can be in both.
+                if (CauseLine().IsMatch(line) || line.Contains("--- End of inner exception", StringComparison.Ordinal)) (first, previous) = (true, null);
                 continue;
             }
             var thrown = first;
@@ -66,10 +65,14 @@ internal static partial class StackFrames
     /// <summary>The exceptions that caused this one, outermost first.</summary>
     public static IEnumerable<(string Type, string Message)> Causes(SpanEventRecord exception)
     {
-        foreach (var line in Body(exception).Split('\n'))
-            if (CauseLine().Match(line.TrimEnd('\r')) is { Success: true } m)
+        foreach (var line in Lines(exception))
+            if (CauseLine().Match(line) is { Success: true } m)
                 yield return (m.Groups["type"].Value, m.Groups["message"].Value);
     }
+
+    // An AggregateException ends each further cause with "<---", on the line of its last frame or of its message.
+    private static IEnumerable<string> Lines(SpanEventRecord exception) =>
+        Body(exception).Split('\n').Select(line => line.TrimEnd('\r')).Select(line => line.EndsWith("<---", StringComparison.Ordinal) ? line[..^4] : line);
 
     /// <summary>Skips the leading "Type: message" header of the outer exception so a multi-line message cannot look like frames or causes.</summary>
     public static string Body(SpanEventRecord e)

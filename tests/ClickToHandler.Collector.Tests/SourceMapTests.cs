@@ -126,7 +126,7 @@ public sealed class SourceMapTests : IDisposable
         var location = Resolve(_fixture.Token("Fixture.Orders", "Count", "Int32"), mvid: Guid.NewGuid());
 
         Assert.False(location.Found);
-        Assert.Contains("rebuilt after this span was recorded", location.Reason);
+        Assert.Contains("an older build than the one on disk", location.Reason);
     }
 
     [Fact]
