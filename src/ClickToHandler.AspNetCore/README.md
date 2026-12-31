@@ -12,11 +12,11 @@ In your `.csproj` (Debug only):
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.3.0" Condition="'$(Configuration)' == 'Debug'" />
 </ItemGroup>
 ```
 
-If your solution keeps versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />` there and leave `Version` out of the line above.
+If your solution keeps versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.3.0" />` there and leave `Version` out of the line above.
 
 In `Program.cs`, before `builder.Build()`:
 

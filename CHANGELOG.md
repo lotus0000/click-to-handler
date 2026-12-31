@@ -2,11 +2,16 @@
 
 ## 0.3.0
 
-- Database calls of SQL Server are recorded, through `Microsoft.Data.SqlClient` and `System.Data.SqlClient`.
-- Database calls of MySQL and MariaDB are recorded, through `MySqlConnector`.
-- Database calls of SQLite, Oracle, Firebird, `MySql.Data` and other relational databases are recorded when they run through EF Core.
-- There is nothing to set up. SQL text and parameters stay out, as before.
-- [Known limitations](docs/limitations.md#databases) names what some drivers do not report, such as errors in MySqlConnector 2.6.
+Database calls of SQL Server, MySQL and SQLite are recorded, next to those of PostgreSQL. There is nothing to set up.
+
+- SQL Server: the commands of `Microsoft.Data.SqlClient` and `System.Data.SqlClient`.
+- MySQL and MariaDB: the commands of `MySqlConnector`.
+- SQLite, Oracle, Firebird, `MySql.Data` and other relational databases: the commands that EF Core runs.
+- SQL text and parameters stay out, as before. A step shows the operation and the tables.
+- The name of a PostgreSQL step no longer gets a wrong word when a parameter is called `@from`.
+- [Known limitations](https://github.com/lotus0000/click-to-handler/blob/main/docs/limitations.md#databases) names what some drivers do not report, such as errors in MySqlConnector 2.6.
+
+To update, change the version of `ClickToHandler.AspNetCore` in your `.csproj`. The viewer and the npm package have not changed.
 
 ## 0.2.0
 

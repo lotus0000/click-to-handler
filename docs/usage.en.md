@@ -61,11 +61,11 @@ Your web project must target .NET 10 or newer. See [integration.md](integration.
 
    ```xml
    <ItemGroup>
-     <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+     <PackageReference Include="ClickToHandler.AspNetCore" Version="0.3.0" Condition="'$(Configuration)' == 'Debug'" />
    </ItemGroup>
    ```
 
-   If your solution keeps versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />`
+   If your solution keeps versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.3.0" />`
    there and leave `Version` out of the line above.
 
    ```csharp
@@ -105,7 +105,7 @@ another VS Code-based editor on `PATH` (such as `codium`). Anything other than `
 
 ## When nothing shows up
 
-- **The build stops with NU1008:** your solution keeps package versions in `Directory.Packages.props`. Add `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />` there and leave `Version` out of the `.csproj` line.
+- **The build stops with NU1008:** your solution keeps package versions in `Directory.Packages.props`. Add `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.3.0" />` there and leave `Version` out of the `.csproj` line.
 - **The viewer/collector is not running:** the viewer page will not open and the Vite dev server logs one line saying the collector is unreachable. Start `click-to-handler` in your app's folder.
 - **The app runs in Release or outside Development:** click-to-handler is compiled out of Release builds and defaults to Development only, so no backend spans appear. Run in Debug with `ASPNETCORE_ENVIRONMENT=Development` (or set `ClickToHandler:Enabled=true` in Debug).
 - **Port 4318 is already taken:** `click-to-handler` exits with code 2, and says so if another viewer holds the port. Start it with `--urls http://127.0.0.1:<port>` and set `ClickToHandler:Endpoint` plus `CLICK_TO_HANDLER_COLLECTOR` (or the Vite plugin's `collector` option) to match.

@@ -1,6 +1,6 @@
 {
   "name": "click-to-handler",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "description": "click-to-handler browser integration and Vite dev-server plugin (development only).",
   "homepage": "https://github.com/lotus0000/click-to-handler#readme",

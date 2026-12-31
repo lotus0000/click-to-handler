@@ -30,11 +30,11 @@ click-to-handler
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.3.0" Condition="'$(Configuration)' == 'Debug'" />
 </ItemGroup>
 ```
 
-（如果你的方案把版本集中寫在 `Directory.Packages.props`，請把 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />` 加在那裡，並拿掉這一行的 `Version`。）
+（如果你的方案把版本集中寫在 `Directory.Packages.props`，請把 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.3.0" />` 加在那裡，並拿掉這一行的 `Version`。）
 
 接著在 `Program.cs` 的 `builder.Build()` 之前啟用：
 

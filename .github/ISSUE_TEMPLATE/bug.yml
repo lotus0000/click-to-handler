@@ -27,7 +27,7 @@ body:
     attributes:
       label: click-to-handler version
       description: Output of `click-to-handler --version`
-      placeholder: "0.2.0"
+      placeholder: "0.3.0"
     validations:
       required: true
   - type: input

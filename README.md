@@ -30,11 +30,11 @@ Leave the viewer running and use a second terminal for the next steps. Without i
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.3.0" Condition="'$(Configuration)' == 'Debug'" />
 </ItemGroup>
 ```
 
-(If your solution keeps versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />` there and leave `Version` out here.)
+(If your solution keeps versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.3.0" />` there and leave `Version` out here.)
 
 Then switch it on in `Program.cs`, before `builder.Build()`:
 

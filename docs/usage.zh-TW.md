@@ -55,11 +55,11 @@ CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
 
    ```xml
    <ItemGroup>
-     <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+     <PackageReference Include="ClickToHandler.AspNetCore" Version="0.3.0" Condition="'$(Configuration)' == 'Debug'" />
    </ItemGroup>
    ```
 
-   如果你的方案把版本集中寫在 `Directory.Packages.props`，請把 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />`
+   如果你的方案把版本集中寫在 `Directory.Packages.props`，請把 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.3.0" />`
    加在那裡，並拿掉上面那一行的 `Version`。
 
    ```csharp
@@ -97,7 +97,7 @@ CLICK_TO_HANDLER_PUBLIC_BASE=https://code.example.com/absproxy scripts/demo.sh
 
 ## 什麼都沒有顯示時
 
-- **建置時出現 NU1008：** 你的方案把套件版本集中寫在 `Directory.Packages.props`。請在那裡加上 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />`，並拿掉 `.csproj` 那一行的 `Version`。
+- **建置時出現 NU1008：** 你的方案把套件版本集中寫在 `Directory.Packages.props`。請在那裡加上 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.3.0" />`，並拿掉 `.csproj` 那一行的 `Version`。
 - **viewer / collector 尚未啟動：** 開不了 viewer 頁面，且 Vite 終端會印出一行提示找不到 collector。請到應用程式資料夾執行 `click-to-handler`。
 - **應用程式以 Release 版本或非 Development 模式執行：** Release 版本不會編譯進 click-to-handler，且預設僅在 Development 啟用，因此看不到後端 span。請改用 Debug 並設 `ASPNETCORE_ENVIRONMENT=Development`（或在 Debug 設定 `ClickToHandler:Enabled=true`）。
 - **4318 連接埠已被占用：** `click-to-handler` 會以結束碼 2 退出；如果占用的是另一個 viewer，也會說明。請改用 `--urls http://127.0.0.1:<port>` 啟動，並同步設定後端的 `ClickToHandler:Endpoint` 與前端的 `CLICK_TO_HANDLER_COLLECTOR`（或 Vite 外掛的 `collector` 選項）。

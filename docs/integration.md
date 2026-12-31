@@ -22,11 +22,11 @@ When it starts, it prints two lines: the viewer address (`http://127.0.0.1:4318/
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.3.0" Condition="'$(Configuration)' == 'Debug'" />
 </ItemGroup>
 ```
 
-If your solution keeps package versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />`
+If your solution keeps package versions in `Directory.Packages.props`, put `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.3.0" />`
 there and leave `Version` out of the line above.
 
 ```csharp
@@ -303,7 +303,7 @@ dotnet tool install -g ClickToHandler --add-source /path/to/the/nupkg-files
 dotnet nuget add source /path/to/the/nupkg-files --name click-to-handler-local
 
 # in the folder of your frontend
-npm install -D /path/to/the/click-to-handler-0.2.0.tgz
+npm install -D /path/to/the/click-to-handler-0.3.0.tgz
 ```
 
 The line in your `.csproj` stays as in the quick start. `dotnet nuget remove source click-to-handler-local` undoes the second step.
