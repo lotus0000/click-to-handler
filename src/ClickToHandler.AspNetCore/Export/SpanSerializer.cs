@@ -88,7 +88,7 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
             SpanId = Id(step.SpanId),
             ParentSpanId = Id(step.ParentSpanId),
             Name = step.Name,
-            Kind = ProtoSpan.Types.SpanKind.Internal,
+            Kind = step.IsLeaf ? ProtoSpan.Types.SpanKind.Client : ProtoSpan.Types.SpanKind.Internal,
             StartTimeUnixNano = Nanos(step.StartTimeUtc),
             EndTimeUnixNano = Nanos(step.EndTimeUtc),
             Status = new Status(),
@@ -109,7 +109,7 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
                 },
             });
         }
-        return new SerializedSpan(Step.Scope, span);
+        return new SerializedSpan(step.Scope, span);
     }
 
     private static bool IsDropped(string key) => key switch

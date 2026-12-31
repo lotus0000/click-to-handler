@@ -31,6 +31,7 @@ internal sealed class ClickToHandlerTracing(
     private ActivitySource? _requests;
     private bool _recordRequests;
     private ActivityListener? _listener;
+    private DatabaseCommands? _databaseCommands;
 
     public ClickToHandlerExportProcessor? Processor { get; private set; }
     public bool AppHasTracing { get; private set; }
@@ -85,6 +86,8 @@ internal sealed class ClickToHandlerTracing(
         };
         ActivitySource.AddActivityListener(_listener);
         Running[this] = true;
+        _databaseCommands = new DatabaseCommands(runtime, logger);
+        _databaseCommands.Start();
         return Task.CompletedTask;
     }
 
@@ -126,6 +129,7 @@ internal sealed class ClickToHandlerTracing(
     {
         Running.TryRemove(this, out _);
         _listener?.Dispose();
+        _databaseCommands?.Dispose();
         Processor?.Shutdown(5000);
         return Task.CompletedTask;
     }
@@ -134,6 +138,7 @@ internal sealed class ClickToHandlerTracing(
     {
         Running.TryRemove(this, out _);
         _listener?.Dispose();
+        _databaseCommands?.Dispose();
         Processor?.Dispose();
     }
 }
