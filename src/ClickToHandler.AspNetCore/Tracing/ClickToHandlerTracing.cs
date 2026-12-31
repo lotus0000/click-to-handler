@@ -31,6 +31,7 @@ internal sealed class ClickToHandlerTracing(
     private ActivitySource? _requests;
     private bool _recordRequests;
     private ActivityListener? _listener;
+    private DatabaseCommands? _databaseCommands;
 
     public ClickToHandlerExportProcessor? Processor { get; private set; }
     public bool AppHasTracing { get; private set; }
@@ -83,15 +84,17 @@ internal sealed class ClickToHandlerTracing(
             Sample = Sample,
             ActivityStarted = activity =>
             {
-                if (SpanParents.IsExported(activity)) parents.Note(activity);
+                if (SpanParents.IsExported(activity) || SpanParents.OpensMySqlConnection(activity)) parents.Note(activity);
             },
             ActivityStopped = activity =>
             {
-                if (SpanParents.IsExported(activity)) processor.OnEnd(activity);
+                if (SpanParents.IsExported(activity) || SpanParents.IsFailedOpening(activity)) processor.OnEnd(activity);
             },
         };
         ActivitySource.AddActivityListener(_listener);
         Running[this] = true;
+        _databaseCommands = new DatabaseCommands(runtime, logger);
+        _databaseCommands.Start();
         return Task.CompletedTask;
     }
 
@@ -99,7 +102,7 @@ internal sealed class ClickToHandlerTracing(
     // listeners is one that the app does not trace.
     private bool ShouldListenTo(ActivitySource source)
     {
-        if (source != _requests && source.Name is not (SpanParents.NpgsqlSource or SpanParents.HttpClientSource)) return false;
+        if (source != _requests && source.Name is not (SpanParents.NpgsqlSource or SpanParents.MySqlSource or SpanParents.HttpClientSource)) return false;
         if (NobodyElseListensTo(source)) _nobodyElseListens[source] = true;
         return true;
     }
@@ -115,7 +118,9 @@ internal sealed class ClickToHandlerTracing(
         var record = options.Source.Name switch
         {
             SpanParents.HttpClientSource => !AppHasTracing, // one more activity would change the traceparent that goes out
-            SpanParents.NpgsqlSource => !AppHasTracing || !OpensConnection(options.Name) && SpanParents.NearestExported(Activity.Current) is not null,
+            // Opening a connection runs code of the app, such as a password provider that calls a server. That code's activities
+            // and the traceparent it sends would get a parent that the app's tracing never receives.
+            SpanParents.NpgsqlSource or SpanParents.MySqlSource => !AppHasTracing || !SpanParents.OpensConnection(options.Source.Name, options.Name) && SpanParents.NearestExported(Activity.Current) is not null,
             _ => _recordRequests && options.Name == SpanParents.RequestName, // the app can use the same source for its own activities
         };
         if (!record) return ActivitySamplingResult.None;
@@ -125,14 +130,11 @@ internal sealed class ClickToHandlerTracing(
             : ActivitySamplingResult.AllData;
     }
 
-    // Opening a connection runs code of the app, such as a password provider that calls a server. That code's activities
-    // and the traceparent it sends would get a parent that the app's tracing never receives.
-    private static bool OpensConnection(string name) => name.StartsWith("CONNECT", StringComparison.Ordinal);
-
     public Task StopAsync(CancellationToken cancellationToken)
     {
         Running.TryRemove(this, out _);
         _listener?.Dispose();
+        _databaseCommands?.Dispose();
         Processor?.Shutdown(5000);
         return Task.CompletedTask;
     }
@@ -141,6 +143,7 @@ internal sealed class ClickToHandlerTracing(
     {
         Running.TryRemove(this, out _);
         _listener?.Dispose();
+        _databaseCommands?.Dispose();
         Processor?.Dispose();
     }
 }

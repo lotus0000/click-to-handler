@@ -96,7 +96,8 @@ async function main() {
   run('docker', ['run', '-d', '--rm', '--name', dbName, '-p', `127.0.0.1:${ports.db}:5432`,
     '-e', 'POSTGRES_USER=click_to_handler', '-e', 'POSTGRES_PASSWORD=click-to-handler-demo', '-e', 'POSTGRES_DB=click_to_handler_demo', 'postgres:18'])
   for (let i = 0; i < 120; i++) {
-    try { run('docker', ['exec', dbName, 'psql', '-U', 'click_to_handler', '-d', 'click_to_handler_demo', '-c', 'select 1']); break } catch {}
+    // Over TCP: the server that only prepares the first start answers on the socket alone and stops again.
+    try { run('docker', ['exec', '-e', 'PGPASSWORD=click-to-handler-demo', dbName, 'psql', '-h', '127.0.0.1', '-U', 'click_to_handler', '-d', 'click_to_handler_demo', '-c', 'select 1']); break } catch {}
     await sleep(400)
   }
   start(dotnet, ['run', '--no-build', '--project', shopApiDir, '--no-launch-profile'], {

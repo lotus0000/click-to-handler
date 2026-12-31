@@ -546,7 +546,11 @@ async function main() {
     for (let attempt = 0; attempt < 120; attempt++) {
       if (signal.aborted) throw new AbortError()
       try {
-        await runCapture(dockerBin, ['exec', dbContainer, 'psql', '-U', 'click_to_handler', '-d', 'click_to_handler_demo', '-c', 'select 1'])
+        // Over TCP: the server that only prepares the first start answers on the socket alone and stops again.
+        await runCapture(dockerBin, [
+          'exec', '-e', 'PGPASSWORD=click-to-handler-demo', dbContainer,
+          'psql', '-h', '127.0.0.1', '-U', 'click_to_handler', '-d', 'click_to_handler_demo', '-c', 'select 1',
+        ])
         dbReady = true
         break
       } catch (err) {

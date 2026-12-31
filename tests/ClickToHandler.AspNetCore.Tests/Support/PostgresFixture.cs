@@ -11,6 +11,7 @@ public sealed class PostgresFixture : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
+        SlowContainers.Start();
         await _container.StartAsync();
         await using var connection = new NpgsqlConnection(ConnectionString);
         await connection.OpenAsync();

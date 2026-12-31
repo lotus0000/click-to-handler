@@ -30,11 +30,11 @@ click-to-handler
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.2.0" Condition="'$(Configuration)' == 'Debug'" />
+  <PackageReference Include="ClickToHandler.AspNetCore" Version="0.3.0" Condition="'$(Configuration)' == 'Debug'" />
 </ItemGroup>
 ```
 
-（如果你的方案把版本集中寫在 `Directory.Packages.props`，請把 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.2.0" />` 加在那裡，並拿掉這一行的 `Version`。）
+（如果你的方案把版本集中寫在 `Directory.Packages.props`，請把 `<PackageVersion Include="ClickToHandler.AspNetCore" Version="0.3.0" />` 加在那裡，並拿掉這一行的 `Version`。）
 
 接著在 `Program.cs` 的 `builder.Build()` 之前啟用：
 
@@ -103,7 +103,7 @@ node scripts/demo.mjs
 | HTTP 請求 | `fetch` 與 `XMLHttpRequest`（含 Axios） | 不需要 |
 | Endpoint 與對應 handler 原始碼 | ASP.NET Core（Minimal API 與 controller） | 不需要 |
 | 單獨的 handler（不含 binding 與 filter） | controller 自動提供；Minimal API 加 `.WithClickToHandlerSpan()` | [`#if` 裡的一行](docs/integration.md#optional-handler-spans-for-minimal-apis) |
-| 資料庫操作 | 透過 Npgsql 執行的 PostgreSQL（含 EF Core 與 Dapper 底層） | 不需要 |
+| 資料庫操作 | PostgreSQL（Npgsql）、SQL Server（SqlClient）、MySQL（MySqlConnector），含 EF Core 與 Dapper 底層。SQLite 等其他資料庫要透過 EF Core。[詳細說明](docs/integration.md#which-databases) | 不需要 |
 | 呼叫其他服務 | `HttpClient` | 不需要；已經有自己的 OpenTelemetry 時，要在那裡加上 `AddHttpClientInstrumentation()` |
 | 例外訊息，並直接打開到丟出例外的那一行 | .NET 的 stack trace | 不需要 |
 
@@ -120,7 +120,7 @@ node scripts/demo.mjs
 
 ## 目前還不支援
 
-- PostgreSQL 以外的資料庫。
+- 不透過 EF Core 使用的 SQLite、Oracle 等資料庫。PostgreSQL、SQL Server 與 MySQL 不需要 EF Core。
 - Handler 內部呼叫的 service 與 repository 方法（但它們執行的資料庫操作和例外都會顯示）。
 - 在 Visual Studio 開啟檔案。支援 VS Code、Cursor、Rider、code-server 及其他以 VS Code 為基礎的編輯器（透過 `--editor <command>`）；其他編輯器可用「Copy path:line」。
 - .NET 9 和更早的版本。

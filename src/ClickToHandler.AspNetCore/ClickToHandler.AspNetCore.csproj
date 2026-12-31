@@ -2,8 +2,8 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>ClickToHandler.AspNetCore</PackageId>
-    <PackageTags>aspnetcore;opentelemetry;tracing;debugging;devtools;minimal-api;react</PackageTags>
-    <Description>Development-only click-to-handler integration for ASP.NET Core. Reference it in Debug builds only.</Description>
+    <PackageTags>aspnetcore;opentelemetry;tracing;debugging;devtools;minimal-api;react;efcore;postgresql;sqlserver;mysql;sqlite</PackageTags>
+    <Description>Development-only click-to-handler integration for ASP.NET Core. Records requests, handlers and the database calls of PostgreSQL, SQL Server, MySQL and, through EF Core, SQLite and others. Reference it in Debug builds only.</Description>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

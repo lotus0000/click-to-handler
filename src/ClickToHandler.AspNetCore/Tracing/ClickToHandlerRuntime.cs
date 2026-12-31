@@ -31,4 +31,6 @@ internal sealed class ClickToHandlerRuntime(ClickToHandlerOptions options, List<
         MethodIdentity.Tag(step, identity, evidence);
         return step;
     }
+
+    public Step? StartDatabaseStep(string name, string scope) => _export is null ? null : Step.StartLeaf(name, scope, _export);
 }

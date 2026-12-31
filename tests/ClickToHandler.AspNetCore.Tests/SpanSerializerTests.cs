@@ -100,6 +100,47 @@ public class SpanSerializerTests
         Assert.DoesNotContain("app_user", bytes);
     }
 
+    // The tags that MySqlConnector 2.3 and 3.1 write.
+    [Fact]
+    public void MySql_text_is_read_as_MySql_and_the_user_never_leaves()
+    {
+        var old = TestActivities.Finished("MySqlConnector", "Execute", ActivityKind.Client, a =>
+        {
+            a.SetTag("db.system", "mysql");
+            a.SetTag("db.connection_string", "Server=db;User ID=app_user");
+            a.SetTag("db.user", "app_user");
+            a.SetTag("db.statement", "SELECT a FROM `orders` WHERE b = \" from secret\"");
+        });
+        var current = TestActivities.Finished("MySqlConnector", "Execute", ActivityKind.Client, a =>
+        {
+            a.SetTag("db.system.name", "mysql");
+            a.SetTag("db.query.text", "DELETE `o` FROM `orders` AS `o`");
+        });
+
+        var (_, span) = Serializer().Serialize(old);
+
+        Assert.Equal("SELECT orders", span.Name);
+        Assert.DoesNotContain("app_user", span.ToString());
+        Assert.DoesNotContain("secret", span.ToString());
+        Assert.Equal("DELETE orders", Serializer().Serialize(current).Span.Name);
+    }
+
+    [Fact]
+    public void A_stored_procedure_that_MySqlConnector_reports_without_text_has_its_name()
+    {
+        var activity = TestActivities.Finished("MySqlConnector", "Execute", ActivityKind.Client, a =>
+        {
+            a.SetTag("db.system.name", "mysql");
+            a.SetTag("db.operation.name", "CALL");
+            a.SetTag("db.stored_procedure.name", "`shop`.`p1`");
+        });
+
+        var (_, span) = Serializer().Serialize(activity);
+
+        Assert.Equal("CALL shop.p1", span.Name);
+        Assert.Equal("CALL shop.p1", Attr(span, "db.query.summary"));
+    }
+
     [Fact]
     public void Sql_text_is_kept_only_when_asked()
     {

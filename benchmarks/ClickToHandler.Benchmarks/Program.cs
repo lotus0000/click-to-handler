@@ -77,6 +77,9 @@ bench.Run("app/method-identity-tag", () =>
 }, warmup: 50, samples: 15, iterationsPerSample: 500);
 request.Stop();
 
+// One database command in an app without its own tracing, from its start to the queue: what the app waits for.
+await CommandBenchmarks.RunAsync(bench);
+
 // Export processor batching + protobuf wire serialization of 512 spans
 var exportSink = new CountingSink();
 var exportResource = new Resource { Attributes = { SpanSerializer.Kv("service.name", "bench-app") } };
