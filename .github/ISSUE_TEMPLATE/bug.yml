@@ -1,0 +1,64 @@
+name: Bug report
+description: Report something that did not work as expected
+labels: ["bug"]
+body:
+  - type: textarea
+    id: clicked
+    attributes:
+      label: What you clicked
+      description: Steps to reproduce, including the button or action you triggered.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What you saw
+      description: What appeared in the viewer, terminal or browser console.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: click-to-handler version
+      description: Output of `click-to-handler --version`
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: dotnet
+    attributes:
+      label: .NET SDK version
+      description: Output of `dotnet --version`
+      placeholder: "10.0.x"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser
+      placeholder: "Chrome, Firefox, Safari, Edge..."
+    validations:
+      required: true
+  - type: input
+    id: editor
+    attributes:
+      label: Editor
+      placeholder: "VS Code, Rider, code-server, none..."
+    validations:
+      required: false

@@ -24,3 +24,16 @@ Unpacked performance benchmarks for click-to-handler. Nothing in this directory 
   ```bash
   node benchmarks/request-overhead.mjs --rounds 7 --warmup 200 --requests 500 --sync-commit-off
   ```
+
+## Measured per-request overhead
+
+Measured on 2026-12-30 on an Apple Silicon Mac (Apple M6, macOS, .NET 10.0.404, Docker PostgreSQL 18) using `node benchmarks/request-overhead.mjs --rounds 7 --warmup 200 --requests 500 --sync-commit-off` (median across 7 interleaved rounds):
+
+| Endpoint | Mode | Median | p95 | Overhead vs baseline |
+|---|---|---:|---:|---:|
+| `GET /api/products` (1 `SELECT`) | disabled (baseline) | 0.191 ms | 0.281 ms | baseline |
+| `GET /api/products` (1 `SELECT`) | collector running | 0.208 ms | 0.299 ms | +0.017 ms (+17.1 us) |
+| `GET /api/products` (1 `SELECT`) | collector stopped | 0.199 ms | 0.280 ms | +0.008 ms (+7.6 us) |
+| `POST /api/orders` (`SELECT` + `UPDATE` + `INSERT`) | disabled (baseline) | 0.509 ms | 0.685 ms | baseline |
+| `POST /api/orders` (`SELECT` + `UPDATE` + `INSERT`) | collector running | 0.538 ms | 0.796 ms | +0.030 ms (+29.7 us) |
+| `POST /api/orders` (`SELECT` + `UPDATE` + `INSERT`) | collector stopped | 0.571 ms | 0.808 ms | +0.062 ms (+62.2 us) |

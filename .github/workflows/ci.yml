@@ -72,6 +72,9 @@ jobs:
       - name: Check version sync
         run: scripts/check-version.sh
 
+      - name: Check README and doc links
+        run: node scripts/check-readme.mjs
+
       - name: Build and test click-to-handler
         working-directory: src/web
         run: |

@@ -8,28 +8,25 @@ The agent reads the recorded steps itself, with file and line. This is what it g
 repository (`scripts/demo.sh`):
 
 ```text
-"Create order (out of stock)" → POST /api/orders → 500, 24 ms, 1 s ago
-Trace 7055373befa8e00f59dda594400b2d53. The interaction "Create order (out of stock)" triggered this request (explicit link).
+"Create order (out of stock)" → POST /api/orders → 500, 18 ms, 1 s ago
+Trace 30b4967bb79167bb99764394e60a7926. The interaction "Create order (out of stock)" triggered this request (explicit link).
 
 FAILED in handler OrderEndpoints.CreateOrder, MinimalApiSample/Orders/OrderEndpoints.cs:23
   InvalidOperationException: "Out of stock: MON-27"
-  at OrderService.CreateAsync, MinimalApiSample/Orders/OrderService.cs:30
+  at OrderService.CreateAsync, MinimalApiSample/Orders/OrderService.cs:31
   at OrderEndpoints.CreateOrder, MinimalApiSample/Orders/OrderEndpoints.cs:26
 
 Steps
   click "Create order (out of stock)"
-    request POST /api/orders → 500, 23 ms, failed
-      server POST /api/orders → 500, 21 ms, failed
-        endpoint POST /api/orders => CreateOrder, 20 ms, failed
-          handler OrderEndpoints.CreateOrder, 19 ms, failed, MinimalApiSample/Orders/OrderEndpoints.cs:23
-            database SELECT products, 0.5 ms
+    request POST /api/orders → 500, 18 ms, failed
+      server POST /api/orders → 500, 3.3 ms, failed
+        endpoint POST /api/orders => CreateOrder, 2.7 ms, failed
+          handler OrderEndpoints.CreateOrder, 2.3 ms, failed, MinimalApiSample/Orders/OrderEndpoints.cs:23
+            database SELECT products, 0.9 ms
 
 Not recorded
   Methods that the handler called. Their database calls and exceptions are above.
-  request POST /api/orders → 500: 2.2 ms of this span is not covered by any child span.
-  server POST /api/orders → 500: 1.5 ms of this span is not covered by any child span.
-  handler OrderEndpoints.CreateOrder: 18.9 ms of this span is not covered by any child span.
-  That time is unexplained by telemetry; it does not mean nothing ran.
+  request POST /api/orders → 500: 14.5 ms were spent in this step itself or in calls that are not recorded, such as your own services. Other steps have less of such time.
 
 Paths are relative to /home/you/shop. The same trace in the viewer: http://127.0.0.1:4318/
 ```
@@ -122,7 +119,7 @@ traces to the same address (`ClickToHandler:Endpoint` in [integration.md](integr
 - "I clicked Create Order and it failed. Why?" The agent reads the newest click.
 - "Why is the order list so slow?" It sees the duration of each step, and a query that runs in a loop as one line with its
   count.
-- "I am going to click Save now, tell me what it does." It waits up to 60 seconds for the click.
+- "I am going to click Save now, tell me what it does." It waits 30 seconds for the click, or up to 60 if you ask for longer.
 
 ## Agents without MCP
 
