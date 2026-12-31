@@ -19,6 +19,15 @@ public class SpanParentsTests
     [InlineData("own > db", null, "own")] // never exported: the recorded parent
     [InlineData("remote > db", null, "remote")]
     [InlineData("db", null, "none")]
+    // MySqlConnector opens a connection, which is not exported unless it fails
+    [InlineData("server > open > http", null, "server")]
+    [InlineData("server > open > own > http", null, "server")]
+    [InlineData("server > open > http", "server", "step")]
+    [InlineData("server > http > open > http2", null, "http")]
+    [InlineData("server > open", null, "server")]
+    [InlineData("open > http", null, "none")]
+    [InlineData("remote > open > http", null, "remote")]
+    [InlineData("server > mysql > http", null, "mysql")]
     // An activity below a step
     [InlineData("server > db", "server", "step")]
     [InlineData("server > own > db", "server", "step")]
@@ -64,7 +73,7 @@ public class SpanParentsTests
         private readonly Dictionary<string, ActivitySource> _sources = new()
         {
             ["server"] = new("Microsoft.AspNetCore"), ["http"] = new("System.Net.Http"), ["db"] = new("Npgsql"),
-            ["off"] = new("Npgsql"), ["own"] = new("App.Work"), ["other trace"] = new("App.Work"),
+            ["off"] = new("Npgsql"), ["open"] = new("MySqlConnector"), ["mysql"] = new("MySqlConnector"), ["http2"] = new("System.Net.Http"), ["own"] = new("App.Work"), ["other trace"] = new("App.Work"),
         };
         private readonly ActivityListener _listener;
         private readonly ActivityTraceId _trace = ActivityTraceId.CreateRandom();
@@ -108,7 +117,7 @@ public class SpanParentsTests
         {
             if (name == "other trace") Activity.Current = null;
             var kind = name switch { "server" => ActivityKind.Server, "own" or "other trace" => ActivityKind.Internal, _ => ActivityKind.Client };
-            var activity = _sources[name].StartActivity(name == "server" ? SpanParents.RequestName : name, kind, parent)!;
+            var activity = _sources[name].StartActivity(name switch { "server" => SpanParents.RequestName, "open" => "Open", _ => name }, kind, parent)!;
             _ids[name] = activity.SpanId;
             return activity;
         }

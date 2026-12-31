@@ -46,11 +46,16 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
             if (value is null || IsDropped(key)) continue;
             if (key is "db.statement" or "db.query.text" && value is string sql)
             {
-                var summary = SqlSummary.Summarize(sql);
+                var summary = activity.Source.Name == SpanParents.MySqlSource ? SqlSummary.Summarize(sql, SqlDialect.MySql) : SqlSummary.Summarize(sql);
                 span.Name = summary;
                 span.Attributes.Add(Kv("db.query.summary", summary));
                 if (keepDbStatements) span.Attributes.Add(Kv(key, sql));
                 continue;
+            }
+            if (key == "db.stored_procedure.name" && value is string procedure && activity.Source.Name == SpanParents.MySqlSource)
+            {
+                span.Name = SqlSummary.SummarizeProcedure(procedure, SqlDialect.MySql); // MySqlConnector 3 sends no text for it
+                span.Attributes.Add(Kv("db.query.summary", span.Name));
             }
             if (isRequest)
             {
@@ -114,7 +119,7 @@ internal sealed class SpanSerializer(bool keepDbStatements, HttpFactsStore facts
 
     private static bool IsDropped(string key) => key switch
     {
-        "db.npgsql.data_source" or "db.connection_string" or "url.query" or "user_agent.original" or "client.address" => true,
+        "db.npgsql.data_source" or "db.connection_string" or "db.user" or "url.query" or "user_agent.original" or "client.address" => true,
         _ => key.StartsWith("http.request.header.", StringComparison.Ordinal)
           || key.StartsWith("http.response.header.", StringComparison.Ordinal)
           || key.StartsWith("enduser.", StringComparison.Ordinal),
