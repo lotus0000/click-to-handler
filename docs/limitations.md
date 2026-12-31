@@ -50,6 +50,7 @@ What click-to-handler leaves out by design, and the known small problems you mig
 
 ### Opening the source
 
+- **After a hot reload (`dotnet watch`, Visual Studio) a file that you edited is not shown.** Hot reload changes the running app, not the build on disk, so the recorded lines no longer fit the file. Restart the app (Ctrl+R in `dotnet watch`) and repeat the request.
 - **On macOS case-insensitive APFS volumes, source-root matching is still case-sensitive.** A casing mismatch between the PDB path and `--source-root` is rejected as outside the roots; pass `--source-root` with the exact on-disk folder casing.
 - **Deterministic builds with `PathMap` (such as `/_/…`) are refused as "outside the configured source roots".** Turn off `Deterministic` or `PathMap` in Debug builds so PDBs keep local file paths.
 - **On Windows, `.cmd` and `.bat` editor launchers (such as `code.cmd`) are refused when a source path contains `& | < > ^ % " !` or a newline.** Pass an `.exe` launcher with `--editor-command` (for example `Code.exe` or `rider64.exe`), or use "Copy path:line".
